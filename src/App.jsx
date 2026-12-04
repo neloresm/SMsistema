@@ -1,4 +1,4 @@
-/* SM-BUILD: filtro-socio-pren-2026-11-28 */
+/* SM-BUILD: vendas-valorizacao-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -205,13 +205,46 @@ function parcelasCompraAdic(c) {
   }
   return list;
 }
+/* #2 VALORIZAÇÃO: % total negociado numa venda de participação (soma das linhas; retrocompat pctVendida) */
+function pctNegociado(v) {
+  if (!v) return 0;
+  if (Array.isArray(v.linhas) && v.linhas.length) return v.linhas.reduce((s, l) => s + num(l.pct), 0);
+  return num(v.pctVendida);
+}
+/* valor INTEGRAL (100%) do animal pela venda de participação VÁLIDA mais recente (por data efetiva).
+   Fórmula: valor bruto negociado ÷ (% negociado ÷ 100). Null se não houver venda de participação.
+   Só vale para animais — aspiração/embrião/prenhez são operações diferentes. */
+function valorIntegralMercado(a) {
+  if (!a || a.tipo !== "animal") return null;
+  const vendas = ((a.vendas) || []).filter((v) => v && v.tipo === "Venda de participação" && num(v.valor) > 0 && pctNegociado(v) > 0);
+  if (!vendas.length) return null;
+  // a MAIS RECENTE por data vence (uma venda retroativa não substitui uma negociação posterior)
+  const v = vendas.slice().sort((x, y) => (y.data || "").localeCompare(x.data || ""))[0];
+  return num(v.valor) / (pctNegociado(v) / 100);
+}
+/* histórico de valorização, do mais antigo ao mais recente, com variação % em relação ao anterior */
+function valorizacaoHist(a) {
+  if (!a || a.tipo !== "animal") return [];
+  const vendas = ((a.vendas) || []).filter((v) => v && v.tipo === "Venda de participação" && num(v.valor) > 0 && pctNegociado(v) > 0)
+    .slice().sort((x, y) => (x.data || "").localeCompare(y.data || ""));
+  let anterior = null;
+  return vendas.map((v) => {
+    const nova = num(v.valor) / (pctNegociado(v) / 100);
+    const variacao = anterior ? ((nova - anterior) / anterior) * 100 : null;
+    const reg = { data: v.data, pctNeg: pctNegociado(v), valorVenda: num(v.valor), valorIntegral: nova, anterior, variacao };
+    anterior = nova;
+    return reg;
+  });
+}
 function finance(a) {
   a = a || {};
   const valor = num(a.valorParcela);
   const qtd = Math.max(0, Math.round(num(a.parcelas)));
   const pct = num(a.porcentagemComprada);
   const cota = valor * qtd;                                     // valor pago pela cota
-  const totalEstimado = pct > 0 ? (cota / pct) * 100 : 0;       // valor total estimado do ativo
+  const estCompra = pct > 0 ? (cota / pct) * 100 : 0;           // valor integral estimado pela COMPRA
+  const vMerc = valorIntegralMercado(a);                        // valor integral pela VENDA (mercado), se houver
+  const totalEstimado = vMerc != null ? vMerc : estCompra;     // valorização integral atual (mercado > compra)
   const com = comissaoCalc(a);
   const custos = com.total + num(a.frete) + num(a.outros);
   const finalEstimado = totalEstimado + custos;                // total estimado + comissão + frete + outros
@@ -241,11 +274,12 @@ function finance(a) {
     valor, qtd, pct, cota, totalEstimado, com, custos, finalEstimado, list, adicList, comPaga, comSaldo: Math.max(0, com.total - comPaga),
     pagas, restantes, jaPago, emAberto, devidas, ultimoVenc, proxima: prox ? prox.venc : "", vencidas,
     total: cota + custos + adicTotal, pago: jaPago + adicPago, aberto: emAberto + (adicTotal - adicPago), patrimonio: totalEstimado,
+    estCompra, mercado: vMerc, patrimonioSM: totalEstimado * (participacaoAtual(a) / 100),
   };
 }
 // mesma estrutura do finance(), com os valores multiplicados por s (usado no rateio de pacote / custo de origem nos relatórios)
 const escalaFin = (f, s) => ({ ...f, valor: f.valor * s, cota: f.cota * s, totalEstimado: f.totalEstimado * s, custos: f.custos * s, finalEstimado: f.finalEstimado * s, jaPago: f.jaPago * s, emAberto: f.emAberto * s, comPaga: f.comPaga * s, comSaldo: f.comSaldo * s,
-  total: f.total * s, pago: f.pago * s, aberto: f.aberto * s, patrimonio: f.patrimonio * s, com: { ...f.com, total: f.com.total * s } });
+  total: f.total * s, pago: f.pago * s, aberto: f.aberto * s, patrimonio: f.patrimonio * s, estCompra: (f.estCompra || 0) * s, patrimonioSM: (f.patrimonioSM || 0) * s, com: { ...f.com, total: f.com.total * s } });
 function cronograma(a) {
   a = a || {};
   const f = finance(a);
@@ -1441,7 +1475,7 @@ function FichaForm({ tipo, initial, animalNames, animalReg, genIndex, leilaoName
   onQuickAnimal, onQuickLeilao, onQuickLocal, onQuickVendedor, onQuickSocio, onSave, onApprove, onClose, onPacote, pacoteNome, ativos, onVincularClone, onParamsRepro }) {
   const ehPref = !!(initial && initial.__pref);
   const doPac = !!(initial && initial.pacoteId);   // doadora de um pacote: compra, parcelas, comissão e sociedade ficam no pacote
-  const [d, setD] = useState(() => initial || { id: uid(), tipo, raca: tipo === "animal" ? "Nelore" : undefined, socios: [], videos: [], historico: [], comissaoPct: 8 });
+  const [d, setD] = useState(() => initial || { id: uid(), tipo, raca: tipo === "animal" ? "Nelore" : undefined, sexo: tipo === "animal" ? "Fêmea" : undefined, socios: [], videos: [], historico: [], comissaoPct: 8 });
   useEffect(() => {
     const h = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", h);
@@ -2065,11 +2099,13 @@ function SociedadeAtual({ socios, hist, socioNames, onQuickSocio, onSave, canDel
 
 /* ------------------------------ seção Vendas --------------------------- */
 function VendasSecao({ a, vendas, partAtual, socAtual, socioNames, onQuickSocio, onAdd, onDel, canDelete }) {
-  const vazio = { tipo: TIPOS_VENDA[0], comprador: "", data: today(), valor: "", valorParcela: "", parcelas: "", dataInicial: today(), obs: "" };
+  const vazio = { tipo: TIPOS_VENDA[0], comprador: "", data: today(), valor: "", valorParcela: "", parcelas: "", dataInicial: primeiroVencDaCompra(today()), vencManual: false, obs: "" };
   const [f, setF] = useState(vazio);
   const [aberto, setAberto] = useState(false);
   const [linhas, setLinhas] = useState([]);
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  // 1º vencimento = dia 15 do mês seguinte à data da venda; recalcula ao mudar a data,
+  // a menos que o usuário já tenha editado o vencimento manualmente.
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v, ...(k === "data" && !p.vencManual ? { dataInicial: primeiroVencDaCompra(v) } : {}), ...(k === "dataInicial" ? { vencManual: true } : {}) }));
   const ehPart = f.tipo === "Venda de participação";
 
   // nomes para autocomplete: vendedores = sócios da sociedade atual + banco global; compradores = banco global
@@ -4846,7 +4882,7 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
           )}
           {!doPac && <><div className="fin-cards" id="fx-fin">
             <KPI label="Valor pago pela cota" value={fmt(f.cota)} sub={`${f.pct || 0}% comprado`} />
-            <KPI label="Valor total estimado" value={fmt(f.totalEstimado)} tone="gold" />
+            <KPI label={f.mercado != null ? "Valorização (mercado)" : "Valor total estimado"} value={fmt(f.totalEstimado)} sub={f.mercado != null ? `custo compra ${fmt(f.estCompra)}` : ""} tone="gold" />
             <KPI label="Valor final c/ custos" value={fmt(f.finalEstimado)} sub={`custos ${fmt(f.custos)}`} />
             <KPI label="Parcelas" value={`${f.pagas}/${f.qtd || "—"}`} sub={f.ultimoVenc ? `até ${dataBR(f.ultimoVenc)}` : ""} />
           </div>
@@ -4862,6 +4898,25 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
             <KPI label="Frete" value={fmt(num(a.frete))} />
             <KPI label="Outros custos" value={fmt(num(a.outros))} />
           </div></>}
+          {a.tipo === "animal" && !doPac && (() => {
+            const hist = valorizacaoHist(a);
+            return (<>
+              <div className="fin-cards">
+                <KPI label="Valorização integral (100%)" value={fmt(f.totalEstimado)} sub={f.mercado != null ? "pela venda de participação" : "estimada pela compra"} tone="gold" />
+                <KPI label="Patrimônio da SM" value={fmt(f.patrimonioSM)} sub={`${participacaoAtual(a)}% da SM`} tone="pos" />
+              </div>
+              {hist.length > 0 && (<>
+                <div className="sec" style={{ marginTop: 12 }}>Histórico de valorização</div>
+                <div className="tbl-wrap"><table className="tbl">
+                  <thead><tr><th>Data</th><th>% neg.</th><th>Valor da venda</th><th>Valorização integral</th><th>Variação</th></tr></thead>
+                  <tbody>{hist.map((h, i) => (
+                    <tr key={i}><td>{dataBR(h.data)}</td><td>{h.pctNeg}%</td><td>{fmt(h.valorVenda)}</td><td>{fmt(h.valorIntegral)}</td>
+                      <td style={{ color: h.variacao == null ? "inherit" : h.variacao >= 0 ? "#176B46" : "#B4232A", fontWeight: 600 }}>{h.variacao == null ? "—" : `${h.variacao >= 0 ? "+" : ""}${h.variacao.toFixed(1)}%`}</td></tr>
+                  ))}</tbody>
+                </table></div>
+              </>)}
+            </>);
+          })()}
           {mostraCom && <ComissaoSecao a={a} onUpdate={onUpdate} onConfirm={onConfirm} />}
 
           {a.tipo === "aspiracao" && !doPac && (() => {
@@ -5825,7 +5880,7 @@ function RelatoriosView({ lista, ativos, db, onRestaurar, isAdmin, usuario }) {
 
   /* ---- opções de exportação (janela única): agrupamento + ordenação ---- */
   const [showExport, setShowExport] = useState(false);
-  const EXP_PADRAO = { formato: "pdf", agrupar: "socio", ordenar: "nomeAZ", titulos: true, consolidar: true };
+  const EXP_PADRAO = { formato: "pdf", agrupar: "nenhum", ordenar: "nomeAZ", titulos: true, consolidar: true };
   const [exp, setExp] = useState(EXP_PADRAO);
   const [pdfDoc, setPdfDoc] = useState(null);   // HTML do relatório em pré-visualização (null = visualizador fechado)
   const pdfFrame = useRef(null);
