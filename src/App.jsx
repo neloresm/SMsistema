@@ -1,4 +1,4 @@
-/* SM-BUILD: excel-aba-unica-2026-12-04 */
+/* SM-BUILD: excel-logo-fix-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -5632,10 +5632,12 @@ async function relExcelJS({ arquivo, titulo, info, abas }) {
     // identidade: logo + nome + título + data/filtros
     // Cabeçalho limpo: logo à esquerda, com espaço próprio; título/data/registros à direita da logo, sem sobreposição.
     ws.getRow(1).height = 26; ws.getRow(2).height = 18; ws.getRow(3).height = 15; ws.getRow(4).height = 7;
-    const span = Math.min(Math.max(cols.length, 3), 5);
-    try { ws.mergeCells(1, 1, 1, span); ws.mergeCells(2, 1, 2, span); ws.mergeCells(3, 1, 3, span); } catch (e) {}
-    if (imgId != null) ws.addImage(imgId, { tl: { col: 0.08, row: 0.12 }, ext: { width: 44, height: 42 }, editAs: "oneCell" });
-    const ind = imgId != null ? 7 : 0;   // recuo do texto para a direita, livre da logo
+    // Logo ancorada no canto esquerdo com posição ABSOLUTA (não proporcional à largura da coluna),
+    // para nunca invadir o texto. Sem mergeCells: em alguns visualizadores o merge faz o recuo (indent)
+    // ser ignorado e o texto cola na esquerda, por baixo da logo. O título em célula não-mesclada
+    // transborda naturalmente sobre as células vizinhas (vazias) à direita.
+    if (imgId != null) ws.addImage(imgId, { tl: { col: 0, row: 0.14 }, ext: { width: 36, height: 36 }, editAs: "absolute" });
+    const ind = imgId != null ? 9 : 0;   // recuo do texto em caracteres (px fixo) — folga garantida além da logo
     const t1 = ws.getCell(1, 1); t1.value = "SM Agropecuária"; t1.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FF" + REL.emEsc } }; t1.alignment = { vertical: "middle", horizontal: "left", indent: ind };
     const t2 = ws.getCell(2, 1); t2.value = aba.titulo || titulo; t2.font = { name: "Calibri", size: 11.5, color: { argb: "FF" + REL.tinta } }; t2.alignment = { vertical: "middle", horizontal: "left", indent: ind };
     const t3 = ws.getCell(3, 1); t3.value = `Emitido em ${ag.data} às ${ag.hora}${info ? "  ·  " + info : ""}`; t3.font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF" + REL.mudo } }; t3.alignment = { vertical: "middle", horizontal: "left", indent: ind };
