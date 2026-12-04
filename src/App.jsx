@@ -1,4 +1,4 @@
-/* SM-BUILD: excel-logo-fix-2026-12-04 */
+/* SM-BUILD: excel-logo-only-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -5631,16 +5631,12 @@ async function relExcelJS({ arquivo, titulo, info, abas }) {
     ws.columns = cols.map((c, i) => ({ key: "c" + i, width: larg[i] }));
     // identidade: logo + nome + título + data/filtros
     // Cabeçalho limpo: logo à esquerda, com espaço próprio; título/data/registros à direita da logo, sem sobreposição.
-    ws.getRow(1).height = 26; ws.getRow(2).height = 18; ws.getRow(3).height = 15; ws.getRow(4).height = 7;
-    // Logo ancorada no canto esquerdo com posição ABSOLUTA (não proporcional à largura da coluna),
-    // para nunca invadir o texto. Sem mergeCells: em alguns visualizadores o merge faz o recuo (indent)
-    // ser ignorado e o texto cola na esquerda, por baixo da logo. O título em célula não-mesclada
-    // transborda naturalmente sobre as células vizinhas (vazias) à direita.
-    if (imgId != null) ws.addImage(imgId, { tl: { col: 0, row: 0.14 }, ext: { width: 36, height: 36 }, editAs: "absolute" });
-    const ind = imgId != null ? 9 : 0;   // recuo do texto em caracteres (px fixo) — folga garantida além da logo
-    const t1 = ws.getCell(1, 1); t1.value = "SM Agropecuária"; t1.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FF" + REL.emEsc } }; t1.alignment = { vertical: "middle", horizontal: "left", indent: ind };
-    const t2 = ws.getCell(2, 1); t2.value = aba.titulo || titulo; t2.font = { name: "Calibri", size: 11.5, color: { argb: "FF" + REL.tinta } }; t2.alignment = { vertical: "middle", horizontal: "left", indent: ind };
-    const t3 = ws.getCell(3, 1); t3.value = `Emitido em ${ag.data} às ${ag.hora}${info ? "  ·  " + info : ""}`; t3.font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF" + REL.mudo } }; t3.alignment = { vertical: "middle", horizontal: "left", indent: ind };
+    // Apenas a LOGO no topo (a própria logo já traz a marca "SM Agropecuária" — sem texto repetido).
+    // Logo sozinha na linha 1; título e data nas linhas abaixo, à esquerda, sem nenhuma sobreposição.
+    ws.getRow(1).height = 40; ws.getRow(2).height = 20; ws.getRow(3).height = 15; ws.getRow(4).height = 7;
+    if (imgId != null) ws.addImage(imgId, { tl: { col: 0, row: 0.06 }, ext: { width: 40, height: 36 }, editAs: "absolute" });
+    const t2 = ws.getCell(2, 1); t2.value = aba.titulo || titulo; t2.font = { name: "Calibri", size: 13, bold: true, color: { argb: "FF" + REL.emEsc } }; t2.alignment = { vertical: "middle", horizontal: "left" };
+    const t3 = ws.getCell(3, 1); t3.value = `Emitido em ${ag.data} às ${ag.hora}${info ? "  ·  " + info : ""}`; t3.font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF" + REL.mudo } }; t3.alignment = { vertical: "middle", horizontal: "left" };
     for (let c = 1; c <= Math.max(cols.length, 6); c++) ws.getCell(4, c).border = { bottom: { style: "thin", color: { argb: "FF" + REL.ouro } } };
     // cabeçalho da tabela
     const hr = ws.getRow(CAB); hr.height = 30;
