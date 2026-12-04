@@ -1,4 +1,4 @@
-/* SM-BUILD: nascimento-heranca-2026-12-04 */
+/* SM-BUILD: excel-aba-unica-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -5630,12 +5630,15 @@ async function relExcelJS({ arquivo, titulo, info, abas }) {
     const larg = cols.map((c, i) => relLargura(c, aba.linhas.map((l) => l[c]), tipos[i]));
     ws.columns = cols.map((c, i) => ({ key: "c" + i, width: larg[i] }));
     // identidade: logo + nome + título + data/filtros
-    ws.getRow(1).height = 24; ws.getRow(2).height = 18; ws.getRow(3).height = 16; ws.getRow(4).height = 8;
-    if (imgId != null) ws.addImage(imgId, { tl: { col: 0.12, row: 0.15 }, ext: { width: 50, height: 48 }, editAs: "oneCell" });
-    const ind = imgId != null ? 8 : 0;
-    const t1 = ws.getCell(1, 1); t1.value = "SM Agropecuária"; t1.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FF" + REL.emEsc } }; t1.alignment = { vertical: "middle", indent: ind };
-    const t2 = ws.getCell(2, 1); t2.value = aba.titulo || titulo; t2.font = { name: "Calibri", size: 11.5, color: { argb: "FF" + REL.tinta } }; t2.alignment = { vertical: "middle", indent: ind };
-    const t3 = ws.getCell(3, 1); t3.value = `Emitido em ${ag.data} às ${ag.hora}${info ? "  ·  " + info : ""}`; t3.font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF" + REL.mudo } }; t3.alignment = { vertical: "middle", indent: ind };
+    // Cabeçalho limpo: logo à esquerda, com espaço próprio; título/data/registros à direita da logo, sem sobreposição.
+    ws.getRow(1).height = 26; ws.getRow(2).height = 18; ws.getRow(3).height = 15; ws.getRow(4).height = 7;
+    const span = Math.min(Math.max(cols.length, 3), 5);
+    try { ws.mergeCells(1, 1, 1, span); ws.mergeCells(2, 1, 2, span); ws.mergeCells(3, 1, 3, span); } catch (e) {}
+    if (imgId != null) ws.addImage(imgId, { tl: { col: 0.08, row: 0.12 }, ext: { width: 44, height: 42 }, editAs: "oneCell" });
+    const ind = imgId != null ? 7 : 0;   // recuo do texto para a direita, livre da logo
+    const t1 = ws.getCell(1, 1); t1.value = "SM Agropecuária"; t1.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FF" + REL.emEsc } }; t1.alignment = { vertical: "middle", horizontal: "left", indent: ind };
+    const t2 = ws.getCell(2, 1); t2.value = aba.titulo || titulo; t2.font = { name: "Calibri", size: 11.5, color: { argb: "FF" + REL.tinta } }; t2.alignment = { vertical: "middle", horizontal: "left", indent: ind };
+    const t3 = ws.getCell(3, 1); t3.value = `Emitido em ${ag.data} às ${ag.hora}${info ? "  ·  " + info : ""}`; t3.font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF" + REL.mudo } }; t3.alignment = { vertical: "middle", horizontal: "left", indent: ind };
     for (let c = 1; c <= Math.max(cols.length, 6); c++) ws.getCell(4, c).border = { bottom: { style: "thin", color: { argb: "FF" + REL.ouro } } };
     // cabeçalho da tabela
     const hr = ws.getRow(CAB); hr.height = 30;
@@ -5651,10 +5654,10 @@ async function relExcelJS({ arquivo, titulo, info, abas }) {
       const row = ws.getRow(CAB + 1 + r);
       const destaque = l.__destaque;
       cols.forEach((c, i) => {
-        const cell = row.getCell(i + 1), t = tipos[i];
+        const cell = row.getCell(i + 1), t = tipos[i], ehNome = c === "Nome";
         const v = relValorCelula(l[c], t); cell.value = v;
         if (typeof v === "number" && REL_FMT[t]) cell.numFmt = REL_FMT[t];
-        cell.font = { name: "Calibri", size: 10, bold: !!destaque, color: { argb: "FF" + (destaque ? REL.emEsc : REL.tinta) } };
+        cell.font = { name: "Calibri", size: ehNome ? 10.5 : 10, bold: !!destaque || ehNome, color: { argb: "FF" + (destaque || ehNome ? REL.emEsc : REL.tinta) } };
         cell.alignment = { vertical: "top", horizontal: ["moeda", "pct", "num"].includes(t) ? "right" : t === "data" ? "center" : "left", wrapText: t === "longo" };
         cell.border = { bottom: borda(REL.linha) };
         if (destaque) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + REL.ouroClaro } };
@@ -5869,7 +5872,9 @@ function RelatoriosView({ lista, ativos, db, onRestaurar, isAdmin, usuario }) {
     if (campos.aspiracaoVinc) row["Aspirações vinculadas"] = aspVinculadas(a, ativos).map((x) => x.nome).join("; ");
     if (campos.historico) row["Histórico financeiro"] = (a.historico || []).map((h) => `${dataBR(h.data)}: ${h.desc || h.tipo}`).join(" | ");
     if (campos.reprodutivo) {
-      row["Criatório"] = a.ondeEsta || a.criatorio || "";
+      // "Criatório responsável" (localização atual, em Básicos) já cobre a.ondeEsta;
+      // aqui só entra o criatório de ORIGEM quando ele existe e é DIFERENTE — sem duplicar.
+      if (a.criatorio && lc(a.criatorio) !== lc(a.ondeEsta || "")) row["Criatório de origem"] = a.criatorio;
       if (a.tipo === "prenhez") { row["Previsão parto"] = a.previsaoParto ? dataBR(a.previsaoParto) : ""; row["Data parto"] = a.dataParto ? dataBR(a.dataParto) : ""; row["Receptora"] = a.receptora || ""; row["Responsável"] = a.responsavel || ""; }
       if (a.tipo === "aspiracao") { row["Oócitos"] = a.oocitos || ""; row["Embriões"] = a.embrioes || ""; row["Embriões transf."] = a.embrioesTransf || ""; row["Prenhezes conf."] = a.prenhezesConf || ""; }
     }
@@ -5880,7 +5885,9 @@ function RelatoriosView({ lista, ativos, db, onRestaurar, isAdmin, usuario }) {
 
   /* ---- opções de exportação (janela única): agrupamento + ordenação ---- */
   const [showExport, setShowExport] = useState(false);
-  const EXP_PADRAO = { formato: "pdf", agrupar: "nenhum", ordenar: "nomeAZ", titulos: true, consolidar: true };
+  const EXP_PADRAO = { formato: "pdf", agrupar: "nenhum", ordenar: "nomeAZ", titulos: true, consolidar: true, abasDetalhe: false };
+  // ordem lógica das colunas no Excel (nome primeiro; o resto se adapta aos campos marcados)
+  const ORDEM_COL = ["Nome", "Registro", "Tipo", "Sexo", "Categoria", "Situação", "Nascimento", "Idade", "Criatório responsável", "Criatório de origem", "Doadoras", "Situação das doadoras", "Pai", "Mãe", "Registro da mãe", "Avô paterno", "Avó paterna", "Avô materno", "Avó materna", "Obs. genealógicas", "Sociedade", "Participação atual (%)", "Valor estimado", "Total investido", "Valor pago", "Valor em aberto", "Origem do valor", "Parcelas (qtd)", "Valor parcela", "Parcelas (total)", "Comissão (%)", "Comissão (R$)", "Compras adicionais", "Vendas", "Prenhezes vinculadas", "Aspirações vinculadas", "Histórico financeiro", "Previsão parto", "Data parto", "Receptora", "Responsável", "Oócitos", "Embriões", "Embriões transf.", "Prenhezes conf.", "Vídeos (links)", "Observações"];
   const [exp, setExp] = useState(EXP_PADRAO);
   const [pdfDoc, setPdfDoc] = useState(null);   // HTML do relatório em pré-visualização (null = visualizador fechado)
   const pdfFrame = useRef(null);
@@ -6122,36 +6129,47 @@ function RelatoriosView({ lista, ativos, db, onRestaurar, isAdmin, usuario }) {
     const colGrupo = agrupado ? (PREFIXO_GRUPO[o.agrupar] ? M.agr : "Grupo") : null;
     // uma tabela contínua (com filtro e cabeçalho congelado); o agrupamento vira a primeira coluna
     const linhas = [];
-    grupos.forEach((g) => g.itens.forEach((a) => { const r = { ...linhasPorId.get(a.id) }; if (r.Tipo) r.Tipo = TIPO_LBL[r.Tipo] || r.Tipo; if (agrupado) r[colGrupo] = g.titulo.replace(/^[^:]+:\s*/, ""); linhas.push(r); }));
+    grupos.forEach((g) => g.itens.forEach((a) => {
+      const r = { ...linhasPorId.get(a.id) }; if (r.Tipo) r.Tipo = TIPO_LBL[r.Tipo] || r.Tipo;
+      // Sociedade consolidada na aba principal: nome, % e observações (quando houver)
+      if (campos.sociedade && r["Sociedade"] != null) { const socs = (a.sociedadeAtual || a.socios || []).filter(Boolean); if (socs.some((s) => s.obs)) r["Sociedade"] = socs.map((s) => `${s.nome} ${num(s.pct)}%${s.obs ? ` (${s.obs})` : ""}`).join("; "); }
+      if (agrupado) r[colGrupo] = g.titulo.replace(/^[^:]+:\s*/, "");
+      linhas.push(r);
+    }));
     const T = totaisGerais();
-    const resumo = [
-      { Indicador: "Registros únicos", Valor: T.unicos },
-      ...M.porTipo.map(([t, n]) => ({ Indicador: ({ animal: "Animais", prenhez: "Prenhezes", aspiracao: "Aspirações" })[t], Valor: n })),
-      ...(T.temFin ? [{ Indicador: "Valor estimado (total)", Valor: T.est, __m: 1 }, { Indicador: "Total investido", Valor: T.inv, __m: 1 }, { Indicador: "Valor pago", Valor: T.pago, __m: 1 }, { Indicador: "Valor em aberto", Valor: T.aberto, __m: 1, __destaque: T.aberto > 0 }] : []),
-      ...(agrupado ? [{ Indicador: "Agrupamento", Valor: M.agr }] : []),
-      { Indicador: "Ordenação", Valor: M.ord },
-      ...chipsAtivos.map((c) => ({ Indicador: "Filtro", Valor: c.label })),
-    ].map((l) => ({ ...l, Valor: l.__m ? l.Valor : l.Valor }));
+    // ordem lógica das colunas (nome primeiro); colunas desconhecidas mantêm a ordem original, ao final
+    const colOrd = colset.slice().sort((x, y) => { const ix = ORDEM_COL.indexOf(x), iy = ORDEM_COL.indexOf(y); return (ix < 0 ? 900 + colset.indexOf(x) : ix) - (iy < 0 ? 900 + colset.indexOf(y) : iy); });
+    const colunasMain = agrupado ? [colGrupo, ...colOrd] : colOrd;
+    // POR PADRÃO: uma aba só (Relatório), com totais ao final. Abas de detalhe são opcionais.
     const abas = [
-      { nome: "Relatório", titulo: tituloRel(), colunas: agrupado ? [colGrupo, ...colset] : colset, linhas, congelarColunas: (agrupado ? 1 : 0) + colset.indexOf("Nome") + 1 },
-      { nome: "Resumo", titulo: `${tituloRel()} — resumo`, colunas: ["Indicador", "Valor"], tipos: { Valor: "texto" }, semFiltro: true,
-        linhas: resumo.map((l) => ({ ...l, Valor: l.__m ? fmt(l.Valor) : l.Valor })) },
+      { nome: "Relatório", titulo: tituloRel(), colunas: colunasMain, linhas, totalizar: true, congelarColunas: (agrupado ? 1 : 0) + Math.max(0, colOrd.indexOf("Nome")) + 1 },
     ];
-    if (campos.parcelas) {
-      const rows = [], idsP = new Set(selecionados.map((x) => x.id)); selecionados.filter((a) => contaNoTotal(a, idsP)).forEach((a) => parcelasRel(a).forEach((p) => rows.push({ Animal: a.nome, "Nº": p.numero, Vencimento: dataBR(p.venc), Valor: p.valor, Origem: p.valorAdic > 0 && p.valorBase > 0 ? "original+adicional" : p.valorAdic > 0 ? "adicional" : "original" })));
-      if (rows.length) abas.push({ nome: "Parcelas", titulo: "Parcelas", colunas: ["Animal", "Nº", "Vencimento", "Valor", "Origem"], linhas: rows, totalizar: true, congelarColunas: 1 });
-    }
-    if (campos.sociedade) {
-      const rows = []; selecionados.forEach((a) => ((a.sociedadeAtual || a.socios || []).filter(Boolean)).forEach((s) => rows.push({ Animal: a.nome, Sócio: s.nome, "Porcentagem (%)": num(s.pct), Observações: s.obs || "" })));
-      if (rows.length) abas.push({ nome: "Sociedade", titulo: "Sociedade", colunas: ["Animal", "Sócio", "Porcentagem (%)", "Observações"], linhas: rows, congelarColunas: 1 });
-    }
-    if (campos.vendas) {
-      const rows = []; selecionados.forEach((a) => vendasDo(a).forEach((v) => rows.push({ Animal: a.nome, Tipo: v.tipo, Data: dataBR(v.data), "% vendida": v.pctVendida || "", Comprador: v.comprador || "", Valor: v.valor })));
-      if (rows.length) abas.push({ nome: "Vendas", titulo: "Vendas", colunas: ["Animal", "Tipo", "Data", "% vendida", "Comprador", "Valor"], linhas: rows, totalizar: true, congelarColunas: 1 });
-    }
-    if (campos.compras) {
-      const rows = []; selecionados.forEach((a) => (a.comprasAdic || []).forEach((c) => rows.push({ Animal: a.nome, Data: dataBR(c.data), "% adquirida": num(c.pctAdicional), Valor: num(c.valor) || num(c.valorParcela) * num(c.parcelas), Parcelas: c.parcelas || "" })));
-      if (rows.length) abas.push({ nome: "Compras", titulo: "Compras adicionais", colunas: ["Animal", "Data", "% adquirida", "Valor", "Parcelas"], linhas: rows, totalizar: true, congelarColunas: 1 });
+    if (o.abasDetalhe) {
+      const resumo = [
+        { Indicador: "Registros únicos", Valor: T.unicos },
+        ...M.porTipo.map(([t, n]) => ({ Indicador: ({ animal: "Animais", prenhez: "Prenhezes", aspiracao: "Aspirações" })[t], Valor: n })),
+        ...(T.temFin ? [{ Indicador: "Valor estimado (total)", Valor: fmt(T.est) }, { Indicador: "Total investido", Valor: fmt(T.inv) }, { Indicador: "Valor pago", Valor: fmt(T.pago) }, { Indicador: "Valor em aberto", Valor: fmt(T.aberto) }] : []),
+        ...(agrupado ? [{ Indicador: "Agrupamento", Valor: M.agr }] : []),
+        { Indicador: "Ordenação", Valor: M.ord },
+        ...chipsAtivos.map((c) => ({ Indicador: "Filtro", Valor: c.label })),
+      ];
+      abas.push({ nome: "Resumo", titulo: `${tituloRel()} — resumo`, colunas: ["Indicador", "Valor"], tipos: { Valor: "texto" }, semFiltro: true, linhas: resumo });
+      if (campos.sociedade) {
+        const rows = []; selecionados.forEach((a) => ((a.sociedadeAtual || a.socios || []).filter(Boolean)).forEach((s) => rows.push({ Animal: a.nome, Sócio: s.nome, "Porcentagem (%)": num(s.pct), Observações: s.obs || "" })));
+        if (rows.length) abas.push({ nome: "Sociedade", titulo: "Sociedade (detalhado)", colunas: ["Animal", "Sócio", "Porcentagem (%)", "Observações"], linhas: rows, congelarColunas: 1 });
+      }
+      if (campos.parcelas) {
+        const rows = [], idsP = new Set(selecionados.map((x) => x.id)); selecionados.filter((a) => contaNoTotal(a, idsP)).forEach((a) => parcelasRel(a).forEach((p) => rows.push({ Animal: a.nome, "Nº": p.numero, Vencimento: dataBR(p.venc), Valor: p.valor, Origem: p.valorAdic > 0 && p.valorBase > 0 ? "original+adicional" : p.valorAdic > 0 ? "adicional" : "original" })));
+        if (rows.length) abas.push({ nome: "Parcelas", titulo: "Parcelas", colunas: ["Animal", "Nº", "Vencimento", "Valor", "Origem"], linhas: rows, totalizar: true, congelarColunas: 1 });
+      }
+      if (campos.vendas) {
+        const rows = []; selecionados.forEach((a) => vendasDo(a).forEach((v) => rows.push({ Animal: a.nome, Tipo: v.tipo, Data: dataBR(v.data), "% vendida": v.pctVendida || "", Comprador: v.comprador || "", Valor: v.valor })));
+        if (rows.length) abas.push({ nome: "Vendas", titulo: "Vendas", colunas: ["Animal", "Tipo", "Data", "% vendida", "Comprador", "Valor"], linhas: rows, totalizar: true, congelarColunas: 1 });
+      }
+      if (campos.compras) {
+        const rows = []; selecionados.forEach((a) => (a.comprasAdic || []).forEach((c) => rows.push({ Animal: a.nome, Data: dataBR(c.data), "% adquirida": num(c.pctAdicional), Valor: num(c.valor) || num(c.valorParcela) * num(c.parcelas), Parcelas: c.parcelas || "" })));
+        if (rows.length) abas.push({ nome: "Compras", titulo: "Compras adicionais", colunas: ["Animal", "Data", "% adquirida", "Valor", "Parcelas"], linhas: rows, totalizar: true, congelarColunas: 1 });
+      }
     }
     await relExcel({ arquivo: `Relatorio-SM-${relAgora().iso}.xlsx`, titulo: tituloRel(), info: `${T.unicos} registro(s)${chipsAtivos.length ? ` · ${chipsAtivos.length} filtro(s)` : ""}`, abas });
   };
@@ -6396,6 +6414,13 @@ function RelatoriosView({ lista, ativos, db, onRestaurar, isAdmin, usuario }) {
               <div className="exp-campo"><label>Formato</label>
                 <div className="seg-group">{[["pdf", "PDF"], ["excel", "Excel"]].map(([k, l]) => <button key={k} className={`seg ${exp.formato === k ? "on" : ""}`} onClick={() => setExp((p) => ({ ...p, formato: k }))}>{l}</button>)}</div>
               </div>
+
+              {exp.formato === "excel" && (
+                <div className="exp-campo"><label>Abas do Excel</label>
+                  <div className="seg-group">{[["Uma aba", false], ["Com abas de detalhe", true]].map(([l, v]) => <button key={l} className={`seg ${!!exp.abasDetalhe === v ? "on" : ""}`} onClick={() => setExp((p) => ({ ...p, abasDetalhe: v }))}>{l}</button>)}</div>
+                  <p className="muted small" style={{ margin: "6px 0 0" }}>{exp.abasDetalhe ? "Adiciona abas separadas (resumo, sociedade, parcelas, vendas) além da principal." : "Tudo numa aba só, com os totais no final — mais direto de ler."}</p>
+                </div>
+              )}
 
               <div className="exp-campo"><label>Prenhezes/aspirações do mesmo pacote</label>
                 <div className="seg-group">{[["Agrupado por pacote", true], ["Individualizado", false]].map(([l, v]) => <button key={l} className={`seg ${exp.consolidar === v ? "on" : ""}`} onClick={() => setExp((p) => ({ ...p, consolidar: v }))}>{l}</button>)}</div>
