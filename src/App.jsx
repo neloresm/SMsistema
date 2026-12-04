@@ -1,4 +1,4 @@
-/* SM-BUILD: vendas-valorizacao-2026-12-04 */
+/* SM-BUILD: nascimento-heranca-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -7864,9 +7864,19 @@ export default function App() {
       // participação da SM herdada da origem (só o percentual: a compra e as parcelas continuam na origem)
       porcentagemComprada: participacaoAtual(src) > 0 ? participacaoAtual(src) : "", pctHerdadaDe: participacaoAtual(src) > 0 ? src.id : "",
       origemAnimal: src.tipo === "aspiracao" ? "Nascimento de aspiração" : "Nascimento de prenhez",
+      // DADOS DE AQUISIÇÃO HERDADOS (informativos — não gera compra/parcelas; vazios se for produção própria):
+      // a data de aquisição do animal é a data da COMPRA da prenhez (não o nascimento), vinda da prenhez ou do pacote.
+      dataCompra: src.dataCompra || (pacoteDe(ativos, src) || {}).dataCompra || "",
+      leilao: src.leilao || (pacoteDe(ativos, src) || {}).leilao || "",
+      vendedor: src.vendedor || (pacoteDe(ativos, src) || {}).vendedor || "",
+      // cadeia de rastreabilidade (vínculos reais, sem duplicar registros)
+      aspiracaoOrigemId: src.aspiracaoOrigemId || (src.tipo === "aspiracao" ? src.id : ""),
+      loteOrigemId: src.loteOrigemId || "", embriaoId: src.embriaoId || "",
+      receptora: src.receptora || "",            // identificação da receptora (NÃO é a mãe genética)
+      dataTE: src.dataTE || "", dataTEOrigem: src.dataTEOrigem || "",
       // genealogia herdada
       pai: src.pai || src.touro || "", mae: src.doadora || "",
-      maeRegistro: src.regDoadora || "",
+      maeRegistro: src.regDoadora || "", paiRegistro: src.regPai || "",
       avoPaterno: src.avoPaterno || "", avoPaterna: src.avoPaterna || "",
       avoMaterno: src.avoMaterno || "", avoMaterna: src.avoMaterna || "",
       obsGen: src.obsGen || "",
