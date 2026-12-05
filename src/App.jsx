@@ -1,4 +1,4 @@
-/* SM-BUILD: cria-base-mais-adicional-2026-12-04 */
+/* SM-BUILD: entrada-em-toda-compra-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -126,7 +126,7 @@ function comissaoCalc(a) {
   const valor = num(a.valorParcela);
   const qtd = Math.max(0, Math.round(num(a.parcelas)));
   const pct = a.comissaoPct === "" || a.comissaoPct == null ? 8 : num(a.comissaoPct);
-  const cota = valor * qtd;                       // valor total da minha compra = parcela × quantidade
+  const cota = valor * qtd + num(a.entradaValor); // valor total da minha compra = entrada + parcela × quantidade
   // A comissão incide SEMPRE sobre o valor total da minha compra, nunca sobre o valor total estimado do animal.
   return { pct, base: "Valor total da minha compra", total: cota * pct / 100 };
 }
@@ -155,7 +155,7 @@ function rotuloPacote(p) {
   return `${TIPO_PAC_TXT[p.subtipo] || "Pacote"}${p.leilao ? `: ${p.leilao}` : ""}${p.lote ? ` · lote ${p.lote}` : ""}`;
 }
 /* campos de compra que ficam SÓ no pacote (as doadoras não carregam valores) */
-const CAMPOS_COMPRA_PACOTE = ["leilao", "dataCompra", "vendedor", "lote", "obsCompra", "porcentagemComprada", "valorParcela", "parcelas", "primeiroVenc", "comissaoPct", "frete", "outros"];
+const CAMPOS_COMPRA_PACOTE = ["leilao", "dataCompra", "vendedor", "lote", "obsCompra", "porcentagemComprada", "entradaValor", "valorParcela", "parcelas", "primeiroVenc", "comissaoPct", "frete", "outros"];
 /* situação do pacote para a fila de aprovação */
 function statusPacotePref(d) {
   if (!(num(d.porcentagemComprada) > 0)) return { status: "conferir", motivo: "% da SM não informado" };
@@ -169,19 +169,24 @@ function ensureParcelas(a) {
   a = a || {};
   const qtd = Math.max(0, Math.round(num(a.parcelas)));
   const valor = num(a.valorParcela);
+  const entrada = num(a.entradaValor);           // 1ª parcela com valor próprio (opcional); 0 = parcelas todas iguais
+  const temEntrada = entrada > 0;
   const prev = a.parcelasList || [];
   const hoje = today();
   const list = [];
-  for (let i = 0; i < qtd; i++) {
+  const nTotal = (temEntrada ? 1 : 0) + qtd;     // entrada (quando houver) + parcelas iguais
+  for (let i = 0; i < nTotal; i++) {
     const p = prev[i] || {};
-    const venc = addMonths(a.primeiroVenc, i);
-    let valorPago = p.valorPago != null ? num(p.valorPago) : (p.pago ? valor : 0);
+    const ehEntrada = temEntrada && i === 0;
+    const vParc = ehEntrada ? entrada : valor;   // 1ª é a entrada; as demais, o valor da parcela
+    const venc = addMonths(a.primeiroVenc, i);   // entrada no 1º vencimento; parcelas nos meses seguintes
+    let valorPago = p.valorPago != null ? num(p.valorPago) : (p.pago ? vParc : 0);
     let isAuto = false;
     let dataPagamento = p.dataPagamento || "";
     // toda parcela com vencimento já ocorrido (ou hoje) é considerada paga automaticamente pela data atual
-    if (venc && venc <= hoje) { valorPago = valor; isAuto = true; dataPagamento = venc; }
+    if (venc && venc <= hoje) { valorPago = vParc; isAuto = true; dataPagamento = venc; }
     if (valorPago === 0) dataPagamento = "";
-    list.push({ numero: i + 1, venc, valor, valorPago, auto: isAuto, dataPagamento, socio: p.socio || "", comprovante: p.comprovante || "", obs: p.obs || "" });
+    list.push({ numero: i + 1, venc, valor: vParc, valorPago, auto: isAuto, dataPagamento, socio: p.socio || "", comprovante: p.comprovante || "", obs: p.obs || "", ehEntrada });
   }
   return list;
 }
@@ -191,17 +196,22 @@ function parcelasCompraAdic(c) {
   c = c || {};
   const qtd = Math.max(0, Math.round(num(c.parcelas)));
   const valor = num(c.valorParcela);
+  const entrada = num(c.entradaValor);             // 1ª parcela da compra adicional com valor próprio (opcional)
+  const temEntrada = entrada > 0;
   const prev = c.parcelasList || [];
   const hoje = today();
   const list = [];
-  for (let i = 0; i < qtd; i++) {
+  const nTotal = (temEntrada ? 1 : 0) + qtd;
+  for (let i = 0; i < nTotal; i++) {
     const p = prev[i] || {};
+    const ehEntrada = temEntrada && i === 0;
+    const vParc = ehEntrada ? entrada : valor;
     const venc = addMonths(c.dataInicial, i);
     let valorPago = p.valorPago != null ? num(p.valorPago) : 0;
     let isAuto = false; let dataPagamento = p.dataPagamento || "";
-    if (venc && venc <= hoje) { valorPago = valor; isAuto = true; dataPagamento = venc; }
+    if (venc && venc <= hoje) { valorPago = vParc; isAuto = true; dataPagamento = venc; }
     if (valorPago === 0) dataPagamento = "";
-    list.push({ numero: i + 1, venc, valor, valorPago, auto: isAuto, dataPagamento, obs: p.obs || "", origem: "adicional" });
+    list.push({ numero: i + 1, venc, valor: vParc, valorPago, auto: isAuto, dataPagamento, obs: p.obs || "", origem: "adicional", ehEntrada });
   }
   return list;
 }
@@ -240,8 +250,9 @@ function finance(a) {
   a = a || {};
   const valor = num(a.valorParcela);
   const qtd = Math.max(0, Math.round(num(a.parcelas)));
+  const entrada = num(a.entradaValor);                          // 1ª parcela diferente (entrada), quando houver
   const pct = num(a.porcentagemComprada);
-  const cota = valor * qtd;                                     // valor pago pela cota
+  const cota = valor * qtd + entrada;                           // valor pago pela cota (entrada + parcelas iguais)
   const estCompra = pct > 0 ? (cota / pct) * 100 : 0;           // valor integral estimado pela COMPRA
   const vMerc = valorIntegralMercado(a);                        // valor integral pela VENDA (mercado), se houver
   const totalEstimado = vMerc != null ? vMerc : estCompra;     // valorização integral atual (mercado > compra)
@@ -249,13 +260,14 @@ function finance(a) {
   const custos = com.total + num(a.frete) + num(a.outros);
   const finalEstimado = totalEstimado + custos;                // total estimado + comissão + frete + outros
   const list = ensureParcelas(a);
+  const nParc = list.length;                                    // total de parcelas exibidas (inclui a entrada)
   const hoje = today();
   const pagas = list.filter((p) => num(p.valorPago) >= p.valor && p.valor > 0).length;
   const jaPago = list.reduce((s, p) => s + Math.min(num(p.valorPago), p.valor), 0);
   const emAberto = cota - jaPago;
-  const restantes = qtd - pagas;
+  const restantes = nParc - pagas;
   const devidas = list.filter((p) => p.venc && p.venc <= hoje).length;                 // parcelas que já deveriam ter sido pagas
-  const ultimoVenc = qtd > 0 ? addMonths(a.primeiroVenc, qtd - 1) : "";
+  const ultimoVenc = nParc > 0 ? list[nParc - 1].venc : "";
   const prox = list.find((p) => num(p.valorPago) < p.valor);
   const vencidas = list.filter((p) => num(p.valorPago) < p.valor && p.venc && p.venc < hoje);
   // compras de participação adicional: geram novas parcelas e somam ao investido, sem tocar nas parcelas originais
@@ -264,14 +276,14 @@ function finance(a) {
   adic.forEach((c) => {
     const l = parcelasCompraAdic(c);
     const cQtd = Math.max(0, Math.round(num(c.parcelas)));
-    const cVal = (num(c.valorParcela) * cQtd) || num(c.valor);
+    const cVal = (num(c.valorParcela) * cQtd + num(c.entradaValor)) || num(c.valor);
     adicTotal += cVal;
     adicPago += l.reduce((s, p) => s + Math.min(num(p.valorPago), p.valor), 0);
     adicList = adicList.concat(l.map((p) => ({ ...p, compraId: c.id, compraData: c.data, origem: "adicional", origemLabel: "Compra adicional" + (c.data ? ` (${dataBR(c.data)})` : "") })));
   });
   const comPaga = comissaoPaga(a);
   return {
-    valor, qtd, pct, cota, totalEstimado, com, custos, finalEstimado, list, adicList, comPaga, comSaldo: Math.max(0, com.total - comPaga),
+    valor, qtd, entrada, nParc, pct, cota, totalEstimado, com, custos, finalEstimado, list, adicList, comPaga, comSaldo: Math.max(0, com.total - comPaga),
     pagas, restantes, jaPago, emAberto, devidas, ultimoVenc, proxima: prox ? prox.venc : "", vencidas,
     total: cota + custos + adicTotal, pago: jaPago + adicPago, aberto: emAberto + (adicTotal - adicPago), patrimonio: totalEstimado,
     estCompra, mercado: vMerc, patrimonioSM: totalEstimado * (participacaoAtual(a) / 100),
@@ -463,6 +475,7 @@ const COMPRA = [
 ];
 const PAGAMENTO = [
   ["porcentagemComprada", "Participação da SM (%)", "pct"],
+  ["entradaValor", "Entrada / 1ª parcela (opcional, se diferente)", "money"],
   ["valorParcela", "Valor da parcela", "money"],
   ["parcelas", "Quantidade de parcelas", "number"],
   ["primeiroVenc", "Primeiro vencimento", "date"],
@@ -1740,7 +1753,7 @@ function FichaForm({ tipo, initial, animalNames, animalReg, genIndex, leilaoName
                   <span>Comissão ({f.com.pct}% · {f.com.base}) <b>{fmt(f.com.total)}</b></span>
                   <span>Valor final c/ custos <b>{fmt(f.finalEstimado)}</b></span>
                   <span>Último vencimento <b>{dataBR(f.ultimoVenc)}</b></span>
-                  <span>Parcelas pagas <b>{f.pagas}/{f.qtd}</b></span>
+                  <span>Parcelas pagas <b>{f.pagas}/{f.nParc}</b></span>
                   <span>Já venceram <b>{f.devidas}</b></span>
                   <span>Já pago <b className="pos">{fmt(f.jaPago)}</b></span>
                   <span>Em aberto <b className="neg">{fmt(f.emAberto)}</b></span>
@@ -1879,6 +1892,7 @@ function PacoteForm({ initial, modo, animalNames, animalReg, leilaoNames, vended
           <div className="fsec"><div className="fsec-h">Valor da compra e parcelamento <span className="muted small hint">— valores da parte da SM</span></div>
             <div className="grid">
               {campo("porcentagemComprada", "Participação da SM (%)", "pct")}
+              {campo("entradaValor", "Entrada / 1ª parcela (opcional, se diferente)", "money")}
               {campo("valorParcela", "Valor da parcela", "money")}
               {campo("parcelas", "Quantidade de parcelas", "number")}
               {campo("primeiroVenc", "Primeiro vencimento", "date")}
@@ -2268,7 +2282,7 @@ function VendasSecao({ a, vendas, partAtual, socAtual, socioNames, onQuickSocio,
 
 /* -------------------- seção Compra de participação adicional ----------- */
 function ComprasAdicSecao({ a, compras, partAtual, socAtual, socioNames, onQuickSocio, onAdd, onDel, canDelete }) {
-  const vazio = { data: today(), partFinal: "", valor: "", valorParcela: "", parcelas: "", dataInicial: primeiroVencDaCompra(today()), obs: "" };
+  const vazio = { data: today(), partFinal: "", valor: "", entradaValor: "", valorParcela: "", parcelas: "", dataInicial: primeiroVencDaCompra(today()), obs: "" };
   const [f, setF] = useState(vazio);
   const [aberto, setAberto] = useState(false);
   const [socLinhas, setSocLinhas] = useState([]);
@@ -2287,8 +2301,8 @@ function ComprasAdicSecao({ a, compras, partAtual, socAtual, socioNames, onQuick
     if (adquirida <= 0) return;
     const c = {
       id: uid(), data: f.data, pctAdicional: adquirida, partFinal: num(f.partFinal),
-      valor: num(f.valor) || num(f.valorParcela) * Math.max(0, Math.round(num(f.parcelas))),
-      valorParcela: num(f.valorParcela), parcelas: Math.max(0, Math.round(num(f.parcelas))),
+      valor: num(f.valor) || (num(f.valorParcela) * Math.max(0, Math.round(num(f.parcelas))) + num(f.entradaValor)),
+      entradaValor: num(f.entradaValor), valorParcela: num(f.valorParcela), parcelas: Math.max(0, Math.round(num(f.parcelas))),
       dataInicial: f.dataInicial, obs: (f.obs || "").trim(),
     };
     onAdd(c, socLinhas);
@@ -2325,6 +2339,7 @@ function ComprasAdicSecao({ a, compras, partAtual, socAtual, socioNames, onQuick
             <label className="field"><span>Data da compra</span><input type="date" value={f.data} onChange={(e) => set("data", e.target.value)} /></label>
             <label className="field"><span>Participação atual após a compra (%)</span><input type="number" step="any" placeholder="ex.: 33,33" value={f.partFinal} onChange={(e) => set("partFinal", e.target.value)} /></label>
             <label className="field"><span>Valor negociado</span><input type="number" step="any" placeholder="R$ 0" value={f.valor} onChange={(e) => set("valor", e.target.value)} /></label>
+            <label className="field"><span>Entrada / 1ª parcela (opcional)</span><input type="number" step="any" placeholder="R$ 0" value={f.entradaValor} onChange={(e) => set("entradaValor", e.target.value)} /></label>
             <label className="field"><span>Valor da parcela</span><input type="number" step="any" placeholder="R$ 0" value={f.valorParcela} onChange={(e) => set("valorParcela", e.target.value)} /></label>
             <label className="field"><span>Qtd. de parcelas</span><input type="number" step="any" placeholder="0" value={f.parcelas} onChange={(e) => set("parcelas", e.target.value)} /></label>
             <label className="field"><span>1º vencimento</span><input type="date" value={f.dataInicial} onChange={(e) => set("dataInicial", e.target.value)} /></label>
@@ -4917,7 +4932,7 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
         </div>
 
         <nav className="ficha-nav" aria-label="Seções da ficha">
-          {[["fx-pac", "Doadoras"], ["fx-repro", "Reprodução"], ["fx-origem", "Origem"], ["fx-emb", "Embriões"], ["fx-fin", "Financeiro"], ["fx-com", "Comissão"], ["fx-gen", "Genealogia"], ["fx-dados", "Dados"], ["fx-parc", "Parcelas"], ["fx-soc", "Sociedade"], ["fx-pes", "Pesagens"], ["fx-vend", "Vendas"], ["fx-hist", "Histórico"]].filter(([id]) => { if (id === "fx-pac") return ehPacote(a); if (id === "fx-fin") return !doPac; if (id === "fx-com") return mostraCom; if (id === "fx-gen") return !ehPacote(a); if (id === "fx-repro") return a.tipo === "prenhez" || a.tipo === "aspiracao"; if (id === "fx-origem") return a.tipo === "animal" && a.origem !== "genealogia"; if (id === "fx-emb") return a.tipo === "animal" && lotesDaDoadora(embrioes, a.id).length > 0; const proprio = a.tipo === "animal" && a.origem !== "genealogia"; if (id === "fx-pes" || id === "fx-vend") return proprio; if (id === "fx-soc") return proprio || (a.socios || []).length > 0; if (id === "fx-parc") return f.qtd > 0 || comprasAdic.length > 0; return true; }).map(([id, t]) => (
+          {[["fx-pac", "Doadoras"], ["fx-repro", "Reprodução"], ["fx-origem", "Origem"], ["fx-emb", "Embriões"], ["fx-fin", "Financeiro"], ["fx-com", "Comissão"], ["fx-gen", "Genealogia"], ["fx-dados", "Dados"], ["fx-parc", "Parcelas"], ["fx-soc", "Sociedade"], ["fx-pes", "Pesagens"], ["fx-vend", "Vendas"], ["fx-hist", "Histórico"]].filter(([id]) => { if (id === "fx-pac") return ehPacote(a); if (id === "fx-fin") return !doPac; if (id === "fx-com") return mostraCom; if (id === "fx-gen") return !ehPacote(a); if (id === "fx-repro") return a.tipo === "prenhez" || a.tipo === "aspiracao"; if (id === "fx-origem") return a.tipo === "animal" && a.origem !== "genealogia"; if (id === "fx-emb") return a.tipo === "animal" && lotesDaDoadora(embrioes, a.id).length > 0; const proprio = a.tipo === "animal" && a.origem !== "genealogia"; if (id === "fx-pes" || id === "fx-vend") return proprio; if (id === "fx-soc") return proprio || (a.socios || []).length > 0; if (id === "fx-parc") return f.nParc > 0 || comprasAdic.length > 0; return true; }).map(([id, t]) => (
             <button key={id} type="button" onClick={() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{t}</button>
           ))}
         </nav>
@@ -4945,7 +4960,7 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
             <KPI label={nascBase ? "Compra adicional (cota)" : "Valor pago pela cota"} value={fmt(f.cota)} sub={`${f.pct || 0}% comprado`} />
             <KPI label={f.mercado != null ? "Valorização (mercado)" : "Valor total estimado"} value={fmt(f.totalEstimado)} sub={f.mercado != null ? `custo compra ${fmt(f.estCompra)}` : ""} tone="gold" />
             <KPI label="Valor final c/ custos" value={fmt(f.finalEstimado)} sub={`custos ${fmt(f.custos)}`} />
-            <KPI label="Parcelas" value={`${f.pagas}/${f.qtd || "—"}`} sub={f.ultimoVenc ? `até ${dataBR(f.ultimoVenc)}` : ""} />
+            <KPI label="Parcelas" value={`${f.pagas}/${f.nParc || "—"}`} sub={f.ultimoVenc ? `até ${dataBR(f.ultimoVenc)}` : ""} />
           </div>
           <div className="fin-cards">
             <KPI label="Já pago" value={fmt(f.jaPago)} tone="pos" />
@@ -5021,7 +5036,7 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
             {a.obs && <p className="obs">{a.obs}</p>}
           </div>
 
-          {(f.qtd > 0 || comprasAdic.length > 0) && (() => {
+          {(f.nParc > 0 || comprasAdic.length > 0) && (() => {
             const linhas = parcelasUnificadas(a);
             const temAdic = comprasAdic.length > 0;
             return (
