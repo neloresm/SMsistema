@@ -1,4 +1,4 @@
-/* SM-BUILD: prenhez-valor-rateado-2026-12-04 */
+/* SM-BUILD: fix-ficha-escopo-finrel-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -712,6 +712,27 @@ function ParamsReproEditor({ onSalvar, onFechar }) {
   );
 }
 const origemDe = (p) => (p && (p.origemId || p.aspiracaoOrigemId)) || "";
+// rateio/herança de valor (relatórios E ficha): resolve o custo de uma prenhez/doadora até a origem
+// (aspiração ou pacote) e devolve a fração que cabe a este registro, sem duplicar — o valor fica na
+// origem e cada derivado mostra só a sua parte. Global (recebe `ativos`) para servir aos dois lugares.
+function finRelDe(a, ativos, prof = 0) {
+  const f = finance(a);
+  if (f.total > 0.004 || prof > 3) return { f, root: a, s: 1, origem: f.total > 0.004 ? "valor próprio" : "", aspOrig: "" };
+  if (a.pacoteId) {
+    const pac = (ativos || []).find((x) => x && x.id === a.pacoteId);
+    const nD = doPacote(ativos, a.pacoteId).length || 1;
+    if (pac && finance(pac).total > 0.004) { const fp = finance(pac); return { f: escalaFin(fp, 1 / nD), root: pac, s: 1 / nD, origem: `rateio do ${rotuloPacote(pac)}: ${fmt(fp.total)} ÷ ${nD} doadora(s)`, aspOrig: "" }; }
+  }
+  if (a.tipo === "prenhez" && origemDe(a)) {
+    const A = (ativos || []).find((x) => x && x.id === origemDe(a));
+    if (A) {
+      const nP = (ativos || []).filter((x) => x && x.tipo === "prenhez" && x.origem !== "genealogia" && origemDe(x) === A.id).reduce((s, x) => s + Math.max(1, qtdTotal(x)), 0) || 1;
+      const pq = Math.max(1, qtdTotal(a)) / nP, b = finRelDe(A, ativos, prof + 1);
+      if (b.f.total > 0.004) return { f: escalaFin(b.f, pq), root: b.root, s: b.s * pq, origem: `custo da ${A.nome} ÷ ${nP} prenhez(es)${b.origem && b.origem !== "valor próprio" ? ` (${b.origem})` : ""}`, aspOrig: A.id };
+    }
+  }
+  return { f, root: a, s: 1, origem: "", aspOrig: "" };
+}
 // fase de uma prenhez, derivada dos fatos registrados (status antigos continuam reconhecidos)
 function faseReprod(p) {
   const s = lc(p && p.status);
@@ -4710,7 +4731,7 @@ function SecaoEmbrioesDoadora({ a, embrioes, ativos, onIrLote }) {
   );
 }
 
-function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAtualizarOutro, onVirarPacote, onDesfazerPacote, onExcluirDoadora, onAbrir, ativos, embrioes, finRel, canDelete, socioNamesGlobais, onQuickSocio, onNascer, onGerarPrenhez, onConfirm, onRepro, onIrLote }) {
+function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAtualizarOutro, onVirarPacote, onDesfazerPacote, onExcluirDoadora, onAbrir, ativos, embrioes, canDelete, socioNamesGlobais, onQuickSocio, onNascer, onGerarPrenhez, onConfirm, onRepro, onIrLote }) {
   useTravaFundo();
   useEffect(() => {
     const h = (e) => { if (e.key === "Escape") onClose(); };
@@ -4729,7 +4750,7 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
   const mostraCom = !doPac && a.origem !== "genealogia" && (f.com.total > 0 || comissaoPagamentosDe(a).length > 0);
   // Valor herdado por rateio: prenhez/aspiração sem valor próprio que puxa o custo da aspiração de origem
   // (dividido entre as prenhezes geradas). Só para EXIBIR — nada é copiado/gravado, patrimônio não duplica.
-  const fr = (finRel && a.tipo !== "animal" && !ehPacote(a) && !doPac && a.origem !== "genealogia") ? finRel(a) : null;
+  const fr = (a.tipo !== "animal" && !ehPacote(a) && !doPac && a.origem !== "genealogia") ? finRelDe(a, ativos) : null;
   const herdado = !!(fr && fr.root && fr.root.id !== a.id && fr.f && fr.f.total > 0.004);
   const fd = herdado ? fr.f : f;
   const totRoot = herdado ? finance(fr.root).total : 0;
@@ -5833,24 +5854,7 @@ function RelatoriosView({ lista, ativos, db, onRestaurar, isAdmin, usuario }) {
      - doadora de pacote → parte igual do pacote (total ÷ nº de doadoras);
      - prenhez gerada de aspiração sem valor próprio → parte igual do custo da aspiração (÷ nº de prenhezes geradas).
      A coluna "Origem do valor" diz de onde veio. Nada é gravado; os totais não contam duas vezes. */
-  const finRel = (a, prof = 0) => {
-    const f = finance(a);
-    if (f.total > 0.004 || prof > 3) return { f, root: a, s: 1, origem: f.total > 0.004 ? "valor próprio" : "", aspOrig: "" };
-    if (a.pacoteId) {
-      const pac = (ativos || []).find((x) => x && x.id === a.pacoteId);
-      const nD = doPacote(ativos, a.pacoteId).length || 1;
-      if (pac && finance(pac).total > 0.004) { const fp = finance(pac); return { f: escalaFin(fp, 1 / nD), root: pac, s: 1 / nD, origem: `rateio do ${rotuloPacote(pac)}: ${fmt(fp.total)} ÷ ${nD} doadora(s)`, aspOrig: "" }; }
-    }
-    if (a.tipo === "prenhez" && origemDe(a)) {
-      const A = (ativos || []).find((x) => x && x.id === origemDe(a));
-      if (A) {
-        const nP = (ativos || []).filter((x) => x && x.tipo === "prenhez" && x.origem !== "genealogia" && origemDe(x) === A.id).reduce((s, x) => s + Math.max(1, qtdTotal(x)), 0) || 1;
-        const pq = Math.max(1, qtdTotal(a)) / nP, b = finRel(A, prof + 1);
-        if (b.f.total > 0.004) return { f: escalaFin(b.f, pq), root: b.root, s: b.s * pq, origem: `custo da ${A.nome} ÷ ${nP} prenhez(es)${b.origem && b.origem !== "valor próprio" ? ` (${b.origem})` : ""}`, aspOrig: A.id };
-      }
-    }
-    return { f, root: a, s: 1, origem: "", aspOrig: "" };
-  };
+  const finRel = (a, prof = 0) => finRelDe(a, ativos, prof);
   const finR = (a) => finRel(a).f;
   // prenhez cujo custo vem de uma aspiração que também está no relatório: o valor já está na linha da aspiração
   // (o mesmo vale para a doadora quando o próprio pacote também está no relatório)
@@ -9141,7 +9145,7 @@ export default function App() {
         onQuickLeilao={quickLeilao} onQuickVendedor={quickVendedor} onQuickSocio={quickSocio}
         onEnviar={enviarPacote} onApprove={aprovarPacote} onSalvar={salvarPacote}
         onIndividual={(t) => { setPacForm(null); setForm({ tipo: t }); }} onClose={() => setPacForm(null)} />}
-      {abertoAtual && <Detalhe a={abertoAtual} onVincularClone={vincularClone} ativos={ativos} embrioes={embrioes} finRel={finRel} canDelete={isAdmin} socioNamesGlobais={socioNames} onQuickSocio={quickSocio} onNascer={nascer} onGerarPrenhez={gerarPrenhez} onConfirm={setConfirmar} onAbrir={setAberto} onClose={() => setAberto(null)} onUpdate={updateAtivo} onAtualizarOutro={atualizarSemAbrir} onVirarPacote={(x) => virarPacote(x.tipo, x, x)} onDesfazerPacote={pedirDesfazerPacote} onExcluirDoadora={pedirExcluirDoadora}
+      {abertoAtual && <Detalhe a={abertoAtual} onVincularClone={vincularClone} ativos={ativos} embrioes={embrioes} canDelete={isAdmin} socioNamesGlobais={socioNames} onQuickSocio={quickSocio} onNascer={nascer} onGerarPrenhez={gerarPrenhez} onConfirm={setConfirmar} onAbrir={setAberto} onClose={() => setAberto(null)} onUpdate={updateAtivo} onAtualizarOutro={atualizarSemAbrir} onVirarPacote={(x) => virarPacote(x.tipo, x, x)} onDesfazerPacote={pedirDesfazerPacote} onExcluirDoadora={pedirExcluirDoadora}
         onRepro={acaoRepro} onIrLote={irLote}
         onEdit={() => { if (ehPacote(abertoAtual)) { abrirPacoteEdicao(abertoAtual); return; } setForm({ tipo: abertoAtual.tipo, initial: abertoAtual }); setAberto(null); }} onDelete={() => pedirExcluirAtivo(abertoAtual)} />}
       {repro && repro.tipo === "transf" && (() => {
