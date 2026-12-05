@@ -1,4 +1,4 @@
-/* SM-BUILD: valor-passa-pro-bezerro-2026-12-04 */
+/* SM-BUILD: cria-base-mais-adicional-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -741,6 +741,17 @@ function finRelDe(a, ativos, prof = 0) {
     }
   }
   return { f, root: a, s: 1, origem: "", aspOrig: "" };
+}
+// valor BASE que uma cria nascida herda da sua prenhez/aspiração de origem (fração do custo da origem),
+// calculado mesmo quando a cria já tem compra própria (ex.: compra adicional). Só informativo: essa base
+// já está contabilizada na origem, então NÃO entra de novo nos totais.
+function baseNascimento(a, ativos) {
+  if (!a || a.tipo !== "animal" || !origemDe(a)) return null;
+  const P = (ativos || []).find((x) => x && x.id === origemDe(a));
+  if (!P) return null;
+  const nU = Math.max(1, qtdTotal(P)), b = finRelDe(P, ativos, 1);
+  if (!b || b.f.total <= 0.004) return null;
+  return { f: escalaFin(b.f, 1 / nU), origemNome: P.nome, nU, origem: b.origem };
 }
 // fase de uma prenhez, derivada dos fatos registrados (status antigos continuam reconhecidos)
 function faseReprod(p) {
@@ -4763,6 +4774,9 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
   const herdado = !!(fr && fr.root && fr.root.id !== a.id && fr.f && fr.f.total > 0.004);
   const fd = herdado ? fr.f : f;
   const totRoot = herdado ? finance(fr.root).total : 0;
+  // cria nascida que JÁ tem valor próprio (ex.: compra adicional): além da própria, mostra o valor base
+  // herdado da prenhez. A base já está contada na origem — é só informativa, não soma em dobro no total.
+  const nascBase = (a.tipo === "animal" && !herdado) ? baseNascimento(a, ativos) : null;
   const Info = ({ l, v }) => (v || v === 0 ? <div className="info"><span>{l}</span><b>{v}</b></div> : null);
   const socioNames = (a.socios || []).filter(Boolean).map((s) => s.nome).filter(Boolean);
 
@@ -4925,8 +4939,10 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
               <KPI label="Em aberto" value={fmt(fd.emAberto)} tone="neg" />
             </div></>
           ) : (
-            <><div className="fin-cards" id="fx-fin">
-            <KPI label="Valor pago pela cota" value={fmt(f.cota)} sub={`${f.pct || 0}% comprado`} />
+            <>
+            {nascBase && <div className="aviso aviso-info" id="fx-fin">💡 Esta cria tem <b>valor base herdado</b> da {nascBase.origemNome}: <b>{fmt(nascBase.f.total)}</b> ({nascBase.origem}). Abaixo está a <b>compra adicional</b> feita nesta cria ({fmt(f.total)}). Valor total da cria: <b>{fmt(nascBase.f.total + f.total)}</b>. A base já está contabilizada na origem, então não soma em dobro no patrimônio.{nascBase && onAbrir && (() => { const P = (ativos || []).find((x) => x && x.id === origemDe(a)); return P ? <> <button type="button" className="rp-infolink" onClick={() => onAbrir(P)}>Abrir {P.nome} ↗</button></> : null; })()}</div>}
+            <div className="fin-cards" {...(nascBase ? {} : { id: "fx-fin" })}>
+            <KPI label={nascBase ? "Compra adicional (cota)" : "Valor pago pela cota"} value={fmt(f.cota)} sub={`${f.pct || 0}% comprado`} />
             <KPI label={f.mercado != null ? "Valorização (mercado)" : "Valor total estimado"} value={fmt(f.totalEstimado)} sub={f.mercado != null ? `custo compra ${fmt(f.estCompra)}` : ""} tone="gold" />
             <KPI label="Valor final c/ custos" value={fmt(f.finalEstimado)} sub={`custos ${fmt(f.custos)}`} />
             <KPI label="Parcelas" value={`${f.pagas}/${f.qtd || "—"}`} sub={f.ultimoVenc ? `até ${dataBR(f.ultimoVenc)}` : ""} />
