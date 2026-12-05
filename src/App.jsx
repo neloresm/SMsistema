@@ -1,4 +1,4 @@
-/* SM-BUILD: excel-logo-only-2026-12-04 */
+/* SM-BUILD: prenhez-valor-rateado-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -4710,7 +4710,7 @@ function SecaoEmbrioesDoadora({ a, embrioes, ativos, onIrLote }) {
   );
 }
 
-function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAtualizarOutro, onVirarPacote, onDesfazerPacote, onExcluirDoadora, onAbrir, ativos, embrioes, canDelete, socioNamesGlobais, onQuickSocio, onNascer, onGerarPrenhez, onConfirm, onRepro, onIrLote }) {
+function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAtualizarOutro, onVirarPacote, onDesfazerPacote, onExcluirDoadora, onAbrir, ativos, embrioes, finRel, canDelete, socioNamesGlobais, onQuickSocio, onNascer, onGerarPrenhez, onConfirm, onRepro, onIrLote }) {
   useTravaFundo();
   useEffect(() => {
     const h = (e) => { if (e.key === "Escape") onClose(); };
@@ -4727,6 +4727,12 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
   const doPac = !!a.pacoteId;
   const filhosPac = ehPacote(a) ? doPacote(ativos, a.id) : [];
   const mostraCom = !doPac && a.origem !== "genealogia" && (f.com.total > 0 || comissaoPagamentosDe(a).length > 0);
+  // Valor herdado por rateio: prenhez/aspiração sem valor próprio que puxa o custo da aspiração de origem
+  // (dividido entre as prenhezes geradas). Só para EXIBIR — nada é copiado/gravado, patrimônio não duplica.
+  const fr = (finRel && a.tipo !== "animal" && !ehPacote(a) && !doPac && a.origem !== "genealogia") ? finRel(a) : null;
+  const herdado = !!(fr && fr.root && fr.root.id !== a.id && fr.f && fr.f.total > 0.004);
+  const fd = herdado ? fr.f : f;
+  const totRoot = herdado ? finance(fr.root).total : 0;
   const Info = ({ l, v }) => (v || v === 0 ? <div className="info"><span>{l}</span><b>{v}</b></div> : null);
   const socioNames = (a.socios || []).filter(Boolean).map((s) => s.nome).filter(Boolean);
 
@@ -4880,7 +4886,16 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
             <div className="aviso aviso-info pac-aviso" id="fx-fin">Compra, parcelas e comissão desta doadora estão no <b>{pac ? rotuloPacote(pac) : "pacote"}</b> e entram uma única vez nos totais.
               {pac && <button type="button" className="rp-infolink" onClick={() => onAbrir && onAbrir(pac)}>Abrir o pacote ↗</button>}</div>
           )}
-          {!doPac && <><div className="fin-cards" id="fx-fin">
+          {!doPac && (herdado ? (
+            <><div className="aviso aviso-info" id="fx-fin">💡 Valor <b>rateado</b> — {fr.origem}. Custo total da origem: <b>{fmt(totRoot)}</b> · parte {a.tipo === "prenhez" ? "desta prenhez" : "desta ficha"}: <b>{fmt(fd.total)}</b>. O valor fica lançado só na ficha de origem ({fr.root.nome}), então não duplica no patrimônio; para alterá-lo, abra a ficha de origem.{fr.root && onAbrir && <> <button type="button" className="rp-infolink" onClick={() => onAbrir(fr.root)}>Abrir {fr.root.nome} ↗</button></>}</div>
+            <div className="fin-cards">
+              <KPI label="Valor (rateado)" value={fmt(fd.cota)} sub={`parte ${a.tipo === "prenhez" ? "desta prenhez" : "desta ficha"}`} />
+              <KPI label={fd.mercado != null ? "Valorização (mercado)" : "Valor total estimado"} value={fmt(fd.totalEstimado)} tone="gold" />
+              <KPI label="Já pago" value={fmt(fd.jaPago)} tone="pos" />
+              <KPI label="Em aberto" value={fmt(fd.emAberto)} tone="neg" />
+            </div></>
+          ) : (
+            <><div className="fin-cards" id="fx-fin">
             <KPI label="Valor pago pela cota" value={fmt(f.cota)} sub={`${f.pct || 0}% comprado`} />
             <KPI label={f.mercado != null ? "Valorização (mercado)" : "Valor total estimado"} value={fmt(f.totalEstimado)} sub={f.mercado != null ? `custo compra ${fmt(f.estCompra)}` : ""} tone="gold" />
             <KPI label="Valor final c/ custos" value={fmt(f.finalEstimado)} sub={`custos ${fmt(f.custos)}`} />
@@ -4897,7 +4912,8 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
             <KPI label="Base da comissão" value={com.base} />
             <KPI label="Frete" value={fmt(num(a.frete))} />
             <KPI label="Outros custos" value={fmt(num(a.outros))} />
-          </div></>}
+          </div></>
+          ))}
           {a.tipo === "animal" && !doPac && (() => {
             const hist = valorizacaoHist(a);
             return (<>
@@ -9125,7 +9141,7 @@ export default function App() {
         onQuickLeilao={quickLeilao} onQuickVendedor={quickVendedor} onQuickSocio={quickSocio}
         onEnviar={enviarPacote} onApprove={aprovarPacote} onSalvar={salvarPacote}
         onIndividual={(t) => { setPacForm(null); setForm({ tipo: t }); }} onClose={() => setPacForm(null)} />}
-      {abertoAtual && <Detalhe a={abertoAtual} onVincularClone={vincularClone} ativos={ativos} embrioes={embrioes} canDelete={isAdmin} socioNamesGlobais={socioNames} onQuickSocio={quickSocio} onNascer={nascer} onGerarPrenhez={gerarPrenhez} onConfirm={setConfirmar} onAbrir={setAberto} onClose={() => setAberto(null)} onUpdate={updateAtivo} onAtualizarOutro={atualizarSemAbrir} onVirarPacote={(x) => virarPacote(x.tipo, x, x)} onDesfazerPacote={pedirDesfazerPacote} onExcluirDoadora={pedirExcluirDoadora}
+      {abertoAtual && <Detalhe a={abertoAtual} onVincularClone={vincularClone} ativos={ativos} embrioes={embrioes} finRel={finRel} canDelete={isAdmin} socioNamesGlobais={socioNames} onQuickSocio={quickSocio} onNascer={nascer} onGerarPrenhez={gerarPrenhez} onConfirm={setConfirmar} onAbrir={setAberto} onClose={() => setAberto(null)} onUpdate={updateAtivo} onAtualizarOutro={atualizarSemAbrir} onVirarPacote={(x) => virarPacote(x.tipo, x, x)} onDesfazerPacote={pedirDesfazerPacote} onExcluirDoadora={pedirExcluirDoadora}
         onRepro={acaoRepro} onIrLote={irLote}
         onEdit={() => { if (ehPacote(abertoAtual)) { abrirPacoteEdicao(abertoAtual); return; } setForm({ tipo: abertoAtual.tipo, initial: abertoAtual }); setAberto(null); }} onDelete={() => pedirExcluirAtivo(abertoAtual)} />}
       {repro && repro.tipo === "transf" && (() => {
