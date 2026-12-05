@@ -1,4 +1,4 @@
-/* SM-BUILD: fix-ficha-escopo-finrel-2026-12-04 */
+/* SM-BUILD: valor-passa-pro-bezerro-2026-12-04 */
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -729,6 +729,15 @@ function finRelDe(a, ativos, prof = 0) {
       const nP = (ativos || []).filter((x) => x && x.tipo === "prenhez" && x.origem !== "genealogia" && origemDe(x) === A.id).reduce((s, x) => s + Math.max(1, qtdTotal(x)), 0) || 1;
       const pq = Math.max(1, qtdTotal(a)) / nP, b = finRelDe(A, ativos, prof + 1);
       if (b.f.total > 0.004) return { f: escalaFin(b.f, pq), root: b.root, s: b.s * pq, origem: `custo da ${A.nome} ÷ ${nP} prenhez(es)${b.origem && b.origem !== "valor próprio" ? ` (${b.origem})` : ""}`, aspOrig: A.id };
+    }
+  }
+  // animal nascido de uma prenhez/aspiração: herda a sua fração do custo da origem (÷ quantidade de nascimentos
+  // previstos na prenhez), sem copiar nada — o valor continua lançado na origem, então o total não duplica.
+  if (a.tipo === "animal" && origemDe(a)) {
+    const P = (ativos || []).find((x) => x && x.id === origemDe(a));
+    if (P) {
+      const nU = Math.max(1, qtdTotal(P)), b = finRelDe(P, ativos, prof + 1);
+      if (b.f.total > 0.004) return { f: escalaFin(b.f, 1 / nU), root: b.root, s: b.s / nU, origem: `custo de ${P.nome} ÷ ${nU} ${nU > 1 ? "nascimentos" : "nascimento"}${b.origem && b.origem !== "valor próprio" ? ` (${b.origem})` : ""}`, aspOrig: b.aspOrig || P.id };
     }
   }
   return { f, root: a, s: 1, origem: "", aspOrig: "" };
@@ -4750,7 +4759,7 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
   const mostraCom = !doPac && a.origem !== "genealogia" && (f.com.total > 0 || comissaoPagamentosDe(a).length > 0);
   // Valor herdado por rateio: prenhez/aspiração sem valor próprio que puxa o custo da aspiração de origem
   // (dividido entre as prenhezes geradas). Só para EXIBIR — nada é copiado/gravado, patrimônio não duplica.
-  const fr = (a.tipo !== "animal" && !ehPacote(a) && !doPac && a.origem !== "genealogia") ? finRelDe(a, ativos) : null;
+  const fr = (!ehPacote(a) && !doPac && a.origem !== "genealogia") ? finRelDe(a, ativos) : null;
   const herdado = !!(fr && fr.root && fr.root.id !== a.id && fr.f && fr.f.total > 0.004);
   const fd = herdado ? fr.f : f;
   const totRoot = herdado ? finance(fr.root).total : 0;
@@ -4935,7 +4944,7 @@ function Detalhe({ a, onVincularClone, onEdit, onClose, onDelete, onUpdate, onAt
             <KPI label="Outros custos" value={fmt(num(a.outros))} />
           </div></>
           ))}
-          {a.tipo === "animal" && !doPac && (() => {
+          {a.tipo === "animal" && !doPac && !herdado && (() => {
             const hist = valorizacaoHist(a);
             return (<>
               <div className="fin-cards">
