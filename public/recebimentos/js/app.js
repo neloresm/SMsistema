@@ -67,6 +67,70 @@ async function abrirAnexo(path) {
 // ---------------------------------------------------------------------------
 // App
 // ---------------------------------------------------------------------------
+const RETRO_CSS = `
+.retro{max-width:980px;margin:0 auto}
+.retro-hero{background:linear-gradient(135deg,#06382a,#0c5a40);color:#fff;border-radius:24px;padding:34px 30px;margin-bottom:26px;box-shadow:0 10px 40px rgba(6,56,42,.25)}
+.retro-hero .rh-top{font-size:12px;letter-spacing:.3em;text-transform:uppercase;opacity:.72;font-weight:700}
+.retro-hero .rh-lbl{margin-top:16px;font-size:13.5px;opacity:.85}
+.retro-hero .rh-val{font-size:54px;font-weight:800;letter-spacing:-.03em;line-height:1.04;margin-top:2px}
+.retro-hero .rh-anos{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.rh-chip{display:flex;flex-direction:column;background:rgba(255,255,255,.12);border-radius:12px;padding:8px 14px;color:#fff;text-decoration:none;font-size:11.5px;opacity:.92}
+.rh-chip b{font-size:15px;margin-top:2px}
+.retro-ano{background:var(--card,#fff);border:1px solid var(--linha,#e8e8ea);border-radius:20px;padding:20px 24px;margin-bottom:18px;box-shadow:0 2px 14px rgba(20,40,30,.05)}
+.ra-head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--linha,#eee);padding-bottom:12px;margin-bottom:6px}
+.ra-ano{font-size:38px;font-weight:800;letter-spacing:-.02em;color:#0c5a40}
+.ra-tot{text-align:right}.ra-tot span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:#8a8a8f}.ra-tot b{font-size:21px;color:#0c5a40}
+.ra-grid{display:grid;grid-template-columns:1fr;gap:0}
+.ra-mes{display:grid;grid-template-columns:120px 1fr 132px;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid #f1f1f3}
+.ra-mes:last-child{border-bottom:none}
+.ra-m{font-size:14px;font-weight:500}
+.ra-bar{height:10px;background:#eef1ef;border-radius:6px;overflow:hidden}
+.ra-bar span{display:block;height:100%;background:linear-gradient(90deg,#2a855d,#0c5a40);border-radius:6px}
+.ra-v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.ra-mes.zero{opacity:.42}.ra-mes.zero .ra-v{font-weight:400}
+.retro-foot{text-align:center;font-size:16px;color:#0c5a40;padding:18px;border-top:2px solid #0c5a40;margin-top:8px}
+.retro-foot b{font-size:20px}
+@media(max-width:640px){.retro-hero .rh-val{font-size:40px}.ra-ano{font-size:30px}.ra-mes{grid-template-columns:82px 1fr 98px;gap:8px;font-size:13px}.ra-v{font-size:13px}}
+`;
+// Retrospectiva: apresentação por ano e por mês (todos os contratos, inclusive arquivados), com total geral.
+function RetrospectivaPage({ ctx }) {
+  const { model } = ctx;
+  const contratos = useMemo(() => C.filtrarContratos(model, { base: 'tudo' }), [model]);
+  const dados = useMemo(() => C.serie(model, contratos, 'contratual', 'mes', {}), [model, contratos]);
+  const porAno = useMemo(() => {
+    const m = new Map();
+    for (const b of dados) {
+      if (!b.previsto) continue;
+      const ano = b.key.slice(0, 4), mi = +b.key.slice(5, 7) - 1;
+      if (!m.has(ano)) m.set(ano, { ano, meses: Array(12).fill(0), total: 0 });
+      const a = m.get(ano); a.meses[mi] += b.previsto; a.total += b.previsto;
+    }
+    return [...m.values()].sort((x, y) => y.ano.localeCompare(x.ano));
+  }, [dados]);
+  const total = porAno.reduce((s, a) => s + a.total, 0);
+  const maxMes = Math.max(1, ...porAno.flatMap((a) => a.meses));
+  if (!porAno.length) return html`<div class="empty">Ainda não há contratos lançados para montar a retrospectiva.</div>`;
+  const irAno = (ano) => (e) => { e.preventDefault(); const el = document.getElementById('ano-' + ano); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  return html`<div class="retro">
+    <style>${RETRO_CSS}</style>
+    <div class="retro-hero">
+      <div class="rh-top">Retrospectiva</div>
+      <div class="rh-lbl">Total de todos os anos, até agora</div>
+      <div class="rh-val">${C.brl(total)}</div>
+      <div class="rh-anos">${porAno.map((a) => html`<a class="rh-chip" href="#/retrospectiva" onClick=${irAno(a.ano)}>${a.ano}<b>${C.brl(a.total)}</b></a>`)}</div>
+    </div>
+    ${porAno.map((a) => html`<section class="retro-ano" id=${'ano-' + a.ano}>
+      <header class="ra-head"><div class="ra-ano">${a.ano}</div><div class="ra-tot"><span>Total do ano</span><b>${C.brl(a.total)}</b></div></header>
+      <div class="ra-grid">${a.meses.map((v, i) => html`<div class=${'ra-mes' + (v ? '' : ' zero')}>
+        <div class="ra-m">${C.MESES_LONGOS[i]}</div>
+        <div class="ra-bar"><span style=${'width:' + (v ? Math.max(4, Math.round((v / maxMes) * 100)) : 0) + '%'}></span></div>
+        <div class="ra-v">${v ? C.brl(v) : '—'}</div>
+      </div>`)}</div>
+    </section>`)}
+    <div class="retro-foot">Total geral de todos os anos — <b>${C.brl(total)}</b></div>
+  </div>`;
+}
+
 function App() {
   const [session, setSession] = useState(undefined);
   const [profile, setProfile] = useState(null);
@@ -110,7 +174,7 @@ function App() {
   // mesmo formato do menu do SM sistema: grupos + ícones desenhados
   const navGrupos = [
     ['', [['', 'dashboard', 'Painel']]],
-    ['Vendas', [['repasses', 'recebimentos', 'Repasses da Contabilidade', pendRep], ['contratos', 'parcelas', 'Contratos de venda'], ['inadimplencia', 'pendencias', 'Inadimplência']]],
+    ['Vendas', [['retrospectiva', 'recebimentos', 'Retrospectiva'], ['repasses', 'recebimentos', 'Repasses da Contabilidade', pendRep], ['contratos', 'parcelas', 'Contratos de venda'], ['inadimplencia', 'pendencias', 'Inadimplência']]],
     ['Operação', [['revisao', 'usuarios', 'Central de revisão', pend], ...(isAdmin ? [['atualizar', 'importar', 'Atualizar contratos']] : []), ['relatorios', 'relatorios', 'Exportações']]],
   ];
   const r0 = route[0] || '';
@@ -125,6 +189,7 @@ function App() {
   else if (r0 === 'importar' && isAdmin) page = html`<${ImportarPage} ctx=${ctx} />`;
   else if ((r0 === 'comparar' || r0 === 'atualizar') && isAdmin) page = html`<${CompararPage} ctx=${ctx} />`;
   else if (r0 === 'relatorios') page = html`<${RelatoriosPage} ctx=${ctx} />`;
+  else if (r0 === 'retrospectiva') page = html`<${RetrospectivaPage} ctx=${ctx} />`;
   else page = html`<${Dashboard} ctx=${ctx} />`;
 
   return html`
@@ -208,7 +273,7 @@ function FiltroBase({ model, f, setF, campos = ['leilao', 'comprador', 'contrato
     ${campos.includes('contrato') && html`<label class="f">Contrato<select value=${f.contrato} onChange=${s('contrato')}><option value="">Todos</option>${contratos.map((c) => html`<option value=${c.id}>${c.id} · ${c.comprador.nome.slice(0, 28)}</option>`)}</select></label>`}
     ${campos.includes('periodo') && html`<label class="f" style="max-width:150px">De (mês)<input type="month" value=${f.de} onInput=${s('de')} /></label>
       <label class="f" style="max-width:150px">Até (mês)<input type="month" value=${f.ate} onInput=${s('ate')} /></label>`}
-    ${campos.includes('base') && html`<label class="f" style="max-width:200px">Base<select value=${f.base} onChange=${s('base')}><option value="todos">Todos os contratos ativos</option><option value="aprovados">Somente revisados/aprovados</option></select></label>`}
+    ${campos.includes('base') && html`<label class="f" style="max-width:200px">Base<select value=${f.base} onChange=${s('base')}><option value="todos">Todos os contratos ativos</option><option value="tudo">Todos, inclusive arquivados/quitados</option><option value="aprovados">Somente revisados/aprovados</option></select></label>`}
     <button class="btn-ghost btn-sm" onClick=${() => setF((o) => ({ ...o, leilao: '', comprador: '', contrato: '', de: '', ate: '' }))}>Limpar</button>
   </div>`;
 }
