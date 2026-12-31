@@ -117,22 +117,25 @@ function Contador({ valor, ativo, dur = 1300 }) {
 function RetrospectivaPage({ ctx }) {
   const { model } = ctx;
   const contratos = useMemo(() => C.filtrarContratos(model, { base: 'tudo' }), [model]);
-  // Agrupa pelos CONTRATOS FECHADOS em cada ano (data do contrato); soma o valor total de cada contrato.
+  // Agrupa as PARCELAS pelo mês/ano de VENCIMENTO; soma o valor de cada parcela (inclui as entradas).
   const anos = useMemo(() => {
     const m = new Map();
     for (const c of contratos) {
-      const dc = c.data_contrato || '';
-      const ano = dc.slice(0, 4); if (!ano) continue;
-      const mi = +dc.slice(5, 7) - 1;
-      if (!m.has(ano)) m.set(ano, { ano, meses: Array(12).fill(0), total: 0, n: 0 });
-      const a = m.get(ano); a.total += c.valorC; a.n += 1; if (mi >= 0 && mi < 12) a.meses[mi] += c.valorC;
+      for (const p of c.parcelas) {
+        if (p.cancelada) continue;
+        const v = p.prev; if (!v) continue;
+        const venc = p.vencimento || ''; const ano = venc.slice(0, 4); if (!ano) continue;
+        const mi = +venc.slice(5, 7) - 1;
+        if (!m.has(ano)) m.set(ano, { ano, meses: Array(12).fill(0), total: 0, n: 0 });
+        const a = m.get(ano); a.total += v; a.n += 1; if (mi >= 0 && mi < 12) a.meses[mi] += v;
+      }
     }
     return [...m.values()].sort((x, y) => x.ano.localeCompare(y.ano));
   }, [contratos]);
   const total = anos.reduce((s, a) => s + a.total, 0);
-  const nContr = anos.reduce((s, a) => s + a.n, 0);
+  const nParc = anos.reduce((s, a) => s + a.n, 0);
   const [i, setI] = useState(0);
-  const [verMeses, setVerMeses] = useState(false);
+  const [verMeses, setVerMeses] = useState(null); // ano cujos meses estão abertos
   const tx = useRef(0); const skip = useRef(false);
   const sair = () => { location.hash = '#/'; };
 
@@ -144,46 +147,45 @@ function RetrospectivaPage({ ctx }) {
     <img class="wz-logo wz-rv" src="/brand/sm-logo-260.png" alt="SM Agropecuária" />
     <div class="wz-k wz-rv d1">SM Agropecuária</div>
     <div class="wz-big wz-rv d2">Retrospectiva</div>
-    <div class="wz-lbl wz-rv d3">Os contratos de venda que você fechou</div>
+    <div class="wz-lbl wz-rv d3">Suas parcelas de venda, mês a mês e por ano</div>
     <div class="wz-sub wz-rv d4">toque para avançar →</div>` });
-  // 2) Um slide por ano (mais recente primeiro). O ano atual ganha o botão "ver mês a mês".
+  // 2) Para cada ano (mais recente primeiro): total do ano + slide "mês a mês" com o botão "Ver todos os meses".
   anosDesc.forEach((a) => {
     const iAno = cards.length;
-    const ehAtual = a.ano === curYear;
+    const bi = a.meses.indexOf(Math.max(...a.meses)); const temMes = a.meses[bi] > 0;
+    const mx = Math.max(1, ...a.meses);
+    // total do ano (soma das parcelas que vencem no ano)
     cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
-      <div class="wz-k wz-rv">Em ${a.ano} você fechou</div>
+      <div class="wz-k wz-rv">Em ${a.ano}</div>
       <div class="wz-big wz-rv d1"><${Contador} valor=${a.total} ativo=${i === iAno} /></div>
-      <div class="wz-lbl wz-rv d2">em contratos de venda · ${a.n} contrato${a.n === 1 ? '' : 's'}</div>` });
-    if (ehAtual) {
-      const bi = a.meses.indexOf(Math.max(...a.meses)); const temMes = a.meses[bi] > 0;
-      const mx = Math.max(1, ...a.meses);
-      const iMes = cards.length;
-      // slide MÊS A MÊS: gráfico dos 12 meses + melhor mês + botão "Ver todos os meses"
-      cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
-        <div class="wz-k wz-rv">${a.ano}, mês a mês</div>
-        <div class="wz-spark wz-rv d1">${a.meses.map((v, j) => html`<span class=${j === bi && v ? 'hi' : ''} style=${'height:' + (v ? Math.max(4, Math.round((v / mx) * 130)) : 0) + 'px'}></span>`)}</div>
-        <div class="wz-lbl wz-rv d2">${temMes ? html`melhor mês: <b>${C.MESES_LONGOS[bi]}</b> · ${C.brl(a.meses[bi])}` : 'sem contratos neste ano'}</div>
-        ${!verMeses ? html`<button class="wz-btn wz-rv d3" onClick=${(e) => { e.stopPropagation(); setVerMeses(true); setI(iMes + 1); }}>Ver todos os meses →</button>` : ''}` });
-      if (verMeses) a.meses.forEach((v, j) => {
-        cards.push({ bg: 'linear-gradient(170deg,#0a4d37,#06130d)', body: html`
-          <div class="wz-k wz-rv">${a.ano} · ${C.MESES_LONGOS[j]}</div>
-          <div class="wz-big wz-rv d1">${v ? C.brl(v) : 'R$ 0,00'}</div>
-          <div class="wz-lbl wz-rv d2">${v ? 'em contratos de venda fechados neste mês' : 'nenhum contrato fechado neste mês'}</div>` });
-      });
-    }
+      <div class="wz-lbl wz-rv d2">em parcelas · ${a.n} parcela${a.n === 1 ? '' : 's'}</div>` });
+    // slide MÊS A MÊS: gráfico dos 12 meses + mês mais forte + botão "Ver todos os meses"
+    const iMes = cards.length;
+    cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
+      <div class="wz-k wz-rv">${a.ano}, mês a mês</div>
+      <div class="wz-spark wz-rv d1">${a.meses.map((v, j) => html`<span class=${j === bi && v ? 'hi' : ''} style=${'height:' + (v ? Math.max(4, Math.round((v / mx) * 130)) : 0) + 'px'}></span>`)}</div>
+      <div class="wz-lbl wz-rv d2">${temMes ? html`mês mais forte: <b>${C.MESES_LONGOS[bi]}</b> · ${C.brl(a.meses[bi])}` : 'sem parcelas neste ano'}</div>
+      ${verMeses !== a.ano ? html`<button class="wz-btn wz-rv d3" onClick=${(e) => { e.stopPropagation(); setVerMeses(a.ano); setI(iMes + 1); }}>Ver todos os meses →</button>` : ''}` });
+    // ao clicar no botão, abre um story por mês deste ano
+    if (verMeses === a.ano) a.meses.forEach((v, j) => {
+      cards.push({ bg: 'linear-gradient(170deg,#0a4d37,#06130d)', body: html`
+        <div class="wz-k wz-rv">${a.ano} · ${C.MESES_LONGOS[j]}</div>
+        <div class="wz-big wz-rv d1">${v ? C.brl(v) : 'R$ 0,00'}</div>
+        <div class="wz-lbl wz-rv d2">${v ? 'em parcelas neste mês' : 'nenhuma parcela neste mês'}</div>` });
+    });
   });
-  // 3) Total de todos os anos
+  // 3) Total: todas as parcelas somadas
   const iTotal = cards.length;
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 100%,#1f9e6b,#06130d)', body: html`
-    <div class="wz-k wz-rv">Somando todos os anos</div>
+    <div class="wz-k wz-rv">Somando todas as parcelas</div>
     <div class="wz-big wz-rv d1"><${Contador} valor=${total} ativo=${i === iTotal} /></div>
-    <div class="wz-lbl wz-rv d2">em contratos de venda · ${nContr} contratos no total</div>
+    <div class="wz-lbl wz-rv d2">${nParc} parcelas, somando todos os anos</div>
     <div class="wz-anos wz-rv d3">${anosDesc.map((a) => html`<span>${a.ano}<b>${C.brl(a.total)}</b></span>`)}</div>` });
   // 4) Encerramento
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 0%,#0c5a40,#06130d)', body: html`
     <img class="wz-logo wz-rv" src="/brand/sm-logo-260.png" alt="SM Agropecuária" />
     <div class="wz-big wz-rv d1">${C.brl(total)}</div>
-    <div class="wz-lbl wz-rv d2">em contratos de venda fechados, somando todos os anos</div>
+    <div class="wz-lbl wz-rv d2">somando todas as parcelas, de todos os anos</div>
     <div class="wz-sub wz-rv d3">Feliz 2027! 🥂</div>` });
 
   const n = cards.length;
@@ -202,7 +204,7 @@ function RetrospectivaPage({ ctx }) {
       ${cards.map((c, j) => html`<div class=${'wz-s' + (j === i ? ' on' : '')} style=${'background:' + c.bg}>${c.body}</div>`)}
     </div>
     <div class="wz-ar"><button onClick=${(e) => { e.stopPropagation(); go(-1); }} disabled=${i === 0} aria-label="Anterior">‹</button><button onClick=${(e) => { e.stopPropagation(); go(1); }} disabled=${i === n - 1} aria-label="Próximo">›</button></div>
-    <div style="position:absolute;bottom:4px;right:9px;z-index:40;font-size:9px;opacity:.35;letter-spacing:.05em">v4</div>
+    <div style="position:absolute;bottom:4px;right:9px;z-index:40;font-size:9px;opacity:.35;letter-spacing:.05em">v5</div>
   </div>`;
 }
 
