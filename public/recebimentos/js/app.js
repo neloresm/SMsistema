@@ -156,13 +156,14 @@ function RetrospectivaPage({ ctx }) {
       <div class="wz-lbl wz-rv d2">em contratos de venda · ${a.n} contrato${a.n === 1 ? '' : 's'}</div>` });
     if (ehAtual) {
       const bi = a.meses.indexOf(Math.max(...a.meses)); const temMes = a.meses[bi] > 0;
-      const iMelhor = cards.length;
-      // slide do MELHOR MÊS, com o botão "Ver todos os meses" embaixo
+      const mx = Math.max(1, ...a.meses);
+      const iMes = cards.length;
+      // slide MÊS A MÊS: gráfico dos 12 meses + melhor mês + botão "Ver todos os meses"
       cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
-        <div class="wz-k wz-rv">Seu melhor mês em ${a.ano}</div>
-        <div class="wz-big wz-rv d1">${temMes ? C.MESES_LONGOS[bi] : '—'}</div>
-        <div class="wz-lbl wz-rv d2">${temMes ? C.brl(a.meses[bi]) + ' em contratos fechados' : 'sem contratos neste ano'}</div>
-        ${!verMeses ? html`<button class="wz-btn wz-rv d3" onClick=${(e) => { e.stopPropagation(); setVerMeses(true); setI(iMelhor + 1); }}>Ver todos os meses →</button>` : ''}` });
+        <div class="wz-k wz-rv">${a.ano}, mês a mês</div>
+        <div class="wz-spark wz-rv d1">${a.meses.map((v, j) => html`<span class=${j === bi && v ? 'hi' : ''} style=${'height:' + (v ? Math.max(4, Math.round((v / mx) * 130)) : 0) + 'px'}></span>`)}</div>
+        <div class="wz-lbl wz-rv d2">${temMes ? html`melhor mês: <b>${C.MESES_LONGOS[bi]}</b> · ${C.brl(a.meses[bi])}` : 'sem contratos neste ano'}</div>
+        ${!verMeses ? html`<button class="wz-btn wz-rv d3" onClick=${(e) => { e.stopPropagation(); setVerMeses(true); setI(iMes + 1); }}>Ver todos os meses →</button>` : ''}` });
       if (verMeses) a.meses.forEach((v, j) => {
         cards.push({ bg: 'linear-gradient(170deg,#0a4d37,#06130d)', body: html`
           <div class="wz-k wz-rv">${a.ano} · ${C.MESES_LONGOS[j]}</div>
@@ -201,7 +202,7 @@ function RetrospectivaPage({ ctx }) {
       ${cards.map((c, j) => html`<div class=${'wz-s' + (j === i ? ' on' : '')} style=${'background:' + c.bg}>${c.body}</div>`)}
     </div>
     <div class="wz-ar"><button onClick=${(e) => { e.stopPropagation(); go(-1); }} disabled=${i === 0} aria-label="Anterior">‹</button><button onClick=${(e) => { e.stopPropagation(); go(1); }} disabled=${i === n - 1} aria-label="Próximo">›</button></div>
-    <div style="position:absolute;bottom:4px;right:9px;z-index:40;font-size:9px;opacity:.35;letter-spacing:.05em">v3</div>
+    <div style="position:absolute;bottom:4px;right:9px;z-index:40;font-size:9px;opacity:.35;letter-spacing:.05em">v4</div>
   </div>`;
 }
 
