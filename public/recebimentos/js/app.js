@@ -68,36 +68,53 @@ async function abrirAnexo(path) {
 // App
 // ---------------------------------------------------------------------------
 const RETRO_CSS = `
-.retro{max-width:980px;margin:0 auto}
-.retro-hero{background:linear-gradient(135deg,#06382a,#0c5a40);color:#fff;border-radius:24px;padding:34px 30px;margin-bottom:26px;box-shadow:0 10px 40px rgba(6,56,42,.25)}
-.retro-hero .rh-top{font-size:12px;letter-spacing:.3em;text-transform:uppercase;opacity:.72;font-weight:700}
-.retro-hero .rh-lbl{margin-top:16px;font-size:13.5px;opacity:.85}
-.retro-hero .rh-val{font-size:54px;font-weight:800;letter-spacing:-.03em;line-height:1.04;margin-top:2px}
-.retro-hero .rh-anos{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
-.rh-chip{display:flex;flex-direction:column;background:rgba(255,255,255,.12);border-radius:12px;padding:8px 14px;color:#fff;text-decoration:none;font-size:11.5px;opacity:.92}
-.rh-chip b{font-size:15px;margin-top:2px}
-.retro-ano{background:var(--card,#fff);border:1px solid var(--linha,#e8e8ea);border-radius:20px;padding:20px 24px;margin-bottom:18px;box-shadow:0 2px 14px rgba(20,40,30,.05)}
-.ra-head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--linha,#eee);padding-bottom:12px;margin-bottom:6px}
-.ra-ano{font-size:38px;font-weight:800;letter-spacing:-.02em;color:#0c5a40}
-.ra-tot{text-align:right}.ra-tot span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:#8a8a8f}.ra-tot b{font-size:21px;color:#0c5a40}
-.ra-grid{display:grid;grid-template-columns:1fr;gap:0}
-.ra-mes{display:grid;grid-template-columns:120px 1fr 132px;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid #f1f1f3}
-.ra-mes:last-child{border-bottom:none}
-.ra-m{font-size:14px;font-weight:500}
-.ra-bar{height:10px;background:#eef1ef;border-radius:6px;overflow:hidden}
-.ra-bar span{display:block;height:100%;background:linear-gradient(90deg,#2a855d,#0c5a40);border-radius:6px}
-.ra-v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.ra-mes.zero{opacity:.42}.ra-mes.zero .ra-v{font-weight:400}
-.retro-foot{text-align:center;font-size:16px;color:#0c5a40;padding:18px;border-top:2px solid #0c5a40;margin-top:8px}
-.retro-foot b{font-size:20px}
-@media(max-width:640px){.retro-hero .rh-val{font-size:40px}.ra-ano{font-size:30px}.ra-mes{grid-template-columns:82px 1fr 98px;gap:8px;font-size:13px}.ra-v{font-size:13px}}
+.wz{position:fixed;inset:0;z-index:90;background:#06130d;color:#fff;overflow:hidden;font-family:inherit;-webkit-font-smoothing:antialiased}
+.wz-bars{position:absolute;top:0;left:0;right:0;display:flex;gap:4px;padding:12px 14px;z-index:40}
+.wz-bars i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden}
+.wz-bars i b{display:block;height:100%;width:0;background:#fff;border-radius:3px;transition:width .35s ease}
+.wz-bars i.on b{width:100%}
+.wz-x{position:absolute;top:28px;right:16px;z-index:40;width:36px;height:36px;border-radius:50%;border:none;background:rgba(255,255,255,.16);color:#fff;font-size:17px;cursor:pointer}
+.wz-track{display:flex;height:100%;transition:transform .5s cubic-bezier(.4,0,.2,1)}
+.wz-s{position:relative;min-width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:66px 26px 86px}
+.wz-tap{position:absolute;top:0;bottom:0;z-index:20}
+.wz-tap.l{left:0;width:35%}.wz-tap.r{right:0;width:65%}
+.wz-ar{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:40;display:flex;gap:16px}
+.wz-ar button{width:46px;height:46px;border-radius:50%;border:none;background:rgba(255,255,255,.16);color:#fff;font-size:20px;cursor:pointer}
+.wz-ar button:disabled{opacity:.3}
+.wz-logo{width:84px;margin-bottom:22px;filter:drop-shadow(0 6px 24px rgba(0,0,0,.45))}
+.wz-k{font-size:12px;letter-spacing:.28em;text-transform:uppercase;opacity:.72;font-weight:800}
+.wz-big{font-size:clamp(46px,13vw,80px);font-weight:900;letter-spacing:-.04em;line-height:1;margin:12px 0}
+.wz-lbl{font-size:clamp(15px,4.6vw,19px);opacity:.9;margin-top:6px;max-width:480px}
+.wz-lbl b{font-weight:800}
+.wz-sub{font-size:13px;opacity:.62;margin-top:30px}
+.wz-year{font-size:clamp(64px,22vw,150px);font-weight:900;letter-spacing:-.05em;line-height:.9}
+.wz-spark{display:flex;align-items:flex-end;gap:5px;height:130px;margin:26px 0 8px}
+.wz-spark span{width:15px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.3));min-height:4px}
+.wz-spark span.hi{background:linear-gradient(180deg,#ffe08a,#d9a63c)}
+.wz-rv{opacity:0;transform:translateY(26px)}
+.wz-s.on .wz-rv{animation:wzR .7s cubic-bezier(.2,.7,.2,1) forwards}
+.wz-s.on .wz-rv.d1{animation-delay:.12s}.wz-s.on .wz-rv.d2{animation-delay:.26s}.wz-s.on .wz-rv.d3{animation-delay:.42s}.wz-s.on .wz-rv.d4{animation-delay:.58s}
+@keyframes wzR{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.wz-track{transition:none}.wz-s.on .wz-rv{animation:none;opacity:1;transform:none}}
 `;
-// Retrospectiva: apresentação por ano e por mês (todos os contratos, inclusive arquivados), com total geral.
+// contador animado (conta de 0 até o valor quando o slide fica ativo)
+function Contador({ valor, ativo, dur = 1300 }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (!ativo) { setV(0); return; }
+    let raf; const t0 = performance.now();
+    const step = (t) => { const p = Math.min(1, (t - t0) / dur); setV(valor * (1 - Math.pow(1 - p, 3))); if (p < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
+  }, [ativo, valor]);
+  return html`${C.brl(v)}`;
+}
+// Retrospectiva estilo "Wrapped": apresentação em tela cheia, passando pro lado, com total geral no fim.
+// Conta TODOS os contratos (inclusive quitados/arquivados); cada parcela no mês/ano do seu vencimento.
 function RetrospectivaPage({ ctx }) {
   const { model } = ctx;
   const contratos = useMemo(() => C.filtrarContratos(model, { base: 'tudo' }), [model]);
   const dados = useMemo(() => C.serie(model, contratos, 'contratual', 'mes', {}), [model, contratos]);
-  const porAno = useMemo(() => {
+  const anos = useMemo(() => {
     const m = new Map();
     for (const b of dados) {
       if (!b.previsto) continue;
@@ -105,29 +122,63 @@ function RetrospectivaPage({ ctx }) {
       if (!m.has(ano)) m.set(ano, { ano, meses: Array(12).fill(0), total: 0 });
       const a = m.get(ano); a.meses[mi] += b.previsto; a.total += b.previsto;
     }
-    return [...m.values()].sort((x, y) => y.ano.localeCompare(x.ano));
+    return [...m.values()].sort((x, y) => x.ano.localeCompare(y.ano));
   }, [dados]);
-  const total = porAno.reduce((s, a) => s + a.total, 0);
-  const maxMes = Math.max(1, ...porAno.flatMap((a) => a.meses));
-  if (!porAno.length) return html`<div class="empty">Ainda não há contratos lançados para montar a retrospectiva.</div>`;
-  const irAno = (ano) => (e) => { e.preventDefault(); const el = document.getElementById('ano-' + ano); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  return html`<div class="retro">
+  const total = anos.reduce((s, a) => s + a.total, 0);
+  const [i, setI] = useState(0);
+  const tx = useRef(0);
+  const sair = () => { location.hash = '#/'; };
+
+  const curYear = (model.hoje || '').slice(0, 4) || String(new Date().getFullYear());
+  const a26 = anos.find((a) => a.ano === curYear);
+  const t26 = a26 ? a26.total : 0;
+  const cards = [];
+  cards.push({ bg: 'radial-gradient(130% 130% at 50% 0%,#0c5a40,#06130d)', body: html`
+    <img class="wz-logo wz-rv" src="/brand/sm-logo-260.png" alt="SM Agropecuária" />
+    <div class="wz-k wz-rv d1">SM Agropecuária</div>
+    <div class="wz-big wz-rv d2">Retrospectiva</div>
+    <div class="wz-lbl wz-rv d3">${curYear} · seus recebimentos</div>
+    <div class="wz-sub wz-rv d4">toque para o lado →</div>` });
+  const iAno = cards.length;
+  cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
+    <div class="wz-k wz-rv">Esse ano</div>
+    <div class="wz-year wz-rv d1">${curYear}</div>
+    <div class="wz-big wz-rv d2" style="font-size:clamp(38px,11vw,64px)"><${Contador} valor=${t26} ativo=${i === iAno} /></div>
+    <div class="wz-lbl wz-rv d3">nos seus contratos de recebimento</div>` });
+  if (a26) {
+    const mx = Math.max(1, ...a26.meses); const bi = a26.meses.indexOf(Math.max(...a26.meses));
+    cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
+      <div class="wz-k wz-rv">${curYear}, mês a mês</div>
+      <div class="wz-spark wz-rv d1">${a26.meses.map((v, j) => html`<span class=${j === bi && v ? 'hi' : ''} style=${'height:' + (v ? Math.max(4, Math.round((v / mx) * 130)) : 0) + 'px'}></span>`)}</div>
+      ${a26.meses[bi] ? html`<div class="wz-lbl wz-rv d2">melhor mês: <b>${C.MESES_LONGOS[bi]}</b> · ${C.brl(a26.meses[bi])}</div>` : ''}` });
+  }
+  const iTotal = cards.length;
+  cards.push({ bg: 'radial-gradient(130% 130% at 50% 100%,#1f9e6b,#06130d)', body: html`
+    <div class="wz-k wz-rv">No total, somando tudo</div>
+    <div class="wz-big wz-rv d1"><${Contador} valor=${total} ativo=${i === iTotal} /></div>
+    <div class="wz-lbl wz-rv d2">todos os contratos — passado e futuro</div>` });
+  cards.push({ bg: 'radial-gradient(130% 130% at 50% 0%,#0c5a40,#06130d)', body: html`
+    <img class="wz-logo wz-rv" src="/brand/sm-logo-260.png" alt="SM Agropecuária" />
+    <div class="wz-lbl wz-rv d1">Esse ano (${curYear}) <b>${C.brl(t26)}</b></div>
+    <div class="wz-big wz-rv d2" style="font-size:clamp(30px,9vw,48px)">${C.brl(total)}</div>
+    <div class="wz-lbl wz-rv d3">no total, de tudo</div>
+    <div class="wz-sub wz-rv d4">Feliz 2027! 🥂</div>` });
+
+  const n = cards.length;
+  const go = (d) => setI((x) => Math.max(0, Math.min(n - 1, x + d)));
+  useEffect(() => { const h = (e) => { if (e.key === 'ArrowRight' || e.key === ' ') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'Escape') sair(); }; addEventListener('keydown', h); return () => removeEventListener('keydown', h); }, [n]);
+
+  if (!anos.length) return html`<div class="empty" style="padding:40px">Ainda não há contratos lançados para montar a retrospectiva.</div>`;
+  return html`<div class="wz" onTouchStart=${(e) => { tx.current = e.touches[0].clientX; }} onTouchEnd=${(e) => { const d = e.changedTouches[0].clientX - tx.current; if (d < -45) go(1); else if (d > 45) go(-1); }}>
     <style>${RETRO_CSS}</style>
-    <div class="retro-hero">
-      <div class="rh-top">Retrospectiva</div>
-      <div class="rh-lbl">Total de todos os anos, até agora</div>
-      <div class="rh-val">${C.brl(total)}</div>
-      <div class="rh-anos">${porAno.map((a) => html`<a class="rh-chip" href="#/retrospectiva" onClick=${irAno(a.ano)}>${a.ano}<b>${C.brl(a.total)}</b></a>`)}</div>
+    <div class="wz-bars">${cards.map((_, j) => html`<i class=${j <= i ? 'on' : ''}><b></b></i>`)}</div>
+    <button class="wz-x" onClick=${sair} aria-label="Fechar">✕</button>
+    <div class="wz-tap l" onClick=${() => go(-1)}></div>
+    <div class="wz-tap r" onClick=${() => go(1)}></div>
+    <div class="wz-track" style=${'transform:translateX(' + (-i * 100) + '%)'}>
+      ${cards.map((c, j) => html`<div class=${'wz-s' + (j === i ? ' on' : '')} style=${'background:' + c.bg}>${c.body}</div>`)}
     </div>
-    ${porAno.map((a) => html`<section class="retro-ano" id=${'ano-' + a.ano}>
-      <header class="ra-head"><div class="ra-ano">${a.ano}</div><div class="ra-tot"><span>Total do ano</span><b>${C.brl(a.total)}</b></div></header>
-      <div class="ra-grid">${a.meses.map((v, i) => html`<div class=${'ra-mes' + (v ? '' : ' zero')}>
-        <div class="ra-m">${C.MESES_LONGOS[i]}</div>
-        <div class="ra-bar"><span style=${'width:' + (v ? Math.max(4, Math.round((v / maxMes) * 100)) : 0) + '%'}></span></div>
-        <div class="ra-v">${v ? C.brl(v) : '—'}</div>
-      </div>`)}</div>
-    </section>`)}
-    <div class="retro-foot">Total geral de todos os anos — <b>${C.brl(total)}</b></div>
+    <div class="wz-ar"><button onClick=${() => go(-1)} disabled=${i === 0} aria-label="Anterior">‹</button><button onClick=${() => go(1)} disabled=${i === n - 1} aria-label="Próximo">›</button></div>
   </div>`;
 }
 
