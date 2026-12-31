@@ -83,14 +83,18 @@ const RETRO_CSS = `
 .wz-ar button:disabled{opacity:.3}
 .wz-logo{width:84px;margin-bottom:22px;filter:drop-shadow(0 6px 24px rgba(0,0,0,.45))}
 .wz-k{font-size:12px;letter-spacing:.28em;text-transform:uppercase;opacity:.72;font-weight:800}
-.wz-big{font-size:clamp(46px,13vw,80px);font-weight:900;letter-spacing:-.04em;line-height:1;margin:12px 0}
-.wz-lbl{font-size:clamp(15px,4.6vw,19px);opacity:.9;margin-top:6px;max-width:480px}
+.wz-big{font-size:clamp(32px,9.5vw,60px);font-weight:900;letter-spacing:-.03em;line-height:1.02;margin:12px 0;max-width:100%;overflow-wrap:break-word}
+.wz-lbl{font-size:clamp(15px,4.6vw,19px);opacity:.9;margin-top:6px;max-width:min(92%,460px)}
 .wz-lbl b{font-weight:800}
 .wz-sub{font-size:13px;opacity:.62;margin-top:30px}
 .wz-year{font-size:clamp(64px,22vw,150px);font-weight:900;letter-spacing:-.05em;line-height:.9}
 .wz-spark{display:flex;align-items:flex-end;gap:5px;height:130px;margin:26px 0 8px}
 .wz-spark span{width:15px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.3));min-height:4px}
 .wz-spark span.hi{background:linear-gradient(180deg,#ffe08a,#d9a63c)}
+.wz-btn{position:relative;z-index:5;margin-top:28px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);color:#fff;font:inherit;font-size:14px;font-weight:700;padding:11px 22px;border-radius:30px;cursor:pointer}
+.wz-anos{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:24px;max-width:470px}
+.wz-anos span{display:flex;flex-direction:column;background:rgba(255,255,255,.12);border-radius:10px;padding:7px 13px;font-size:11px;opacity:.92}
+.wz-anos span b{font-size:14px;margin-top:2px}
 .wz-rv{opacity:0;transform:translateY(26px)}
 .wz-s.on .wz-rv{animation:wzR .7s cubic-bezier(.2,.7,.2,1) forwards}
 .wz-s.on .wz-rv.d1{animation-delay:.12s}.wz-s.on .wz-rv.d2{animation-delay:.26s}.wz-s.on .wz-rv.d3{animation-delay:.42s}.wz-s.on .wz-rv.d4{animation-delay:.58s}
@@ -113,72 +117,91 @@ function Contador({ valor, ativo, dur = 1300 }) {
 function RetrospectivaPage({ ctx }) {
   const { model } = ctx;
   const contratos = useMemo(() => C.filtrarContratos(model, { base: 'tudo' }), [model]);
-  const dados = useMemo(() => C.serie(model, contratos, 'contratual', 'mes', {}), [model, contratos]);
+  // Agrupa pelos CONTRATOS FECHADOS em cada ano (data do contrato); soma o valor total de cada contrato.
   const anos = useMemo(() => {
     const m = new Map();
-    for (const b of dados) {
-      if (!b.previsto) continue;
-      const ano = b.key.slice(0, 4), mi = +b.key.slice(5, 7) - 1;
-      if (!m.has(ano)) m.set(ano, { ano, meses: Array(12).fill(0), total: 0 });
-      const a = m.get(ano); a.meses[mi] += b.previsto; a.total += b.previsto;
+    for (const c of contratos) {
+      const dc = c.data_contrato || '';
+      const ano = dc.slice(0, 4); if (!ano) continue;
+      const mi = +dc.slice(5, 7) - 1;
+      if (!m.has(ano)) m.set(ano, { ano, meses: Array(12).fill(0), total: 0, n: 0 });
+      const a = m.get(ano); a.total += c.valorC; a.n += 1; if (mi >= 0 && mi < 12) a.meses[mi] += c.valorC;
     }
     return [...m.values()].sort((x, y) => x.ano.localeCompare(y.ano));
-  }, [dados]);
+  }, [contratos]);
   const total = anos.reduce((s, a) => s + a.total, 0);
+  const nContr = anos.reduce((s, a) => s + a.n, 0);
   const [i, setI] = useState(0);
-  const tx = useRef(0);
+  const [verMeses, setVerMeses] = useState(false);
+  const tx = useRef(0); const skip = useRef(false);
   const sair = () => { location.hash = '#/'; };
 
   const curYear = (model.hoje || '').slice(0, 4) || String(new Date().getFullYear());
-  const a26 = anos.find((a) => a.ano === curYear);
-  const t26 = a26 ? a26.total : 0;
+  const anosDesc = [...anos].sort((x, y) => y.ano.localeCompare(x.ano));
   const cards = [];
+  // 1) Capa
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 0%,#0c5a40,#06130d)', body: html`
     <img class="wz-logo wz-rv" src="/brand/sm-logo-260.png" alt="SM Agropecuária" />
     <div class="wz-k wz-rv d1">SM Agropecuária</div>
     <div class="wz-big wz-rv d2">Retrospectiva</div>
-    <div class="wz-lbl wz-rv d3">${curYear} · seus recebimentos</div>
-    <div class="wz-sub wz-rv d4">toque para o lado →</div>` });
-  const iAno = cards.length;
-  cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
-    <div class="wz-k wz-rv">Esse ano</div>
-    <div class="wz-year wz-rv d1">${curYear}</div>
-    <div class="wz-big wz-rv d2" style="font-size:clamp(38px,11vw,64px)"><${Contador} valor=${t26} ativo=${i === iAno} /></div>
-    <div class="wz-lbl wz-rv d3">nos seus contratos de recebimento</div>` });
-  if (a26) {
-    const mx = Math.max(1, ...a26.meses); const bi = a26.meses.indexOf(Math.max(...a26.meses));
+    <div class="wz-lbl wz-rv d3">Os contratos de venda que você fechou</div>
+    <div class="wz-sub wz-rv d4">toque para avançar →</div>` });
+  // 2) Um slide por ano (mais recente primeiro). O ano atual ganha o botão "ver mês a mês".
+  anosDesc.forEach((a) => {
+    const iAno = cards.length;
+    const ehAtual = a.ano === curYear;
     cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
-      <div class="wz-k wz-rv">${curYear}, mês a mês</div>
-      <div class="wz-spark wz-rv d1">${a26.meses.map((v, j) => html`<span class=${j === bi && v ? 'hi' : ''} style=${'height:' + (v ? Math.max(4, Math.round((v / mx) * 130)) : 0) + 'px'}></span>`)}</div>
-      ${a26.meses[bi] ? html`<div class="wz-lbl wz-rv d2">melhor mês: <b>${C.MESES_LONGOS[bi]}</b> · ${C.brl(a26.meses[bi])}</div>` : ''}` });
-  }
+      <div class="wz-k wz-rv">Em ${a.ano} você fechou</div>
+      <div class="wz-big wz-rv d1"><${Contador} valor=${a.total} ativo=${i === iAno} /></div>
+      <div class="wz-lbl wz-rv d2">em contratos de venda · ${a.n} contrato${a.n === 1 ? '' : 's'}</div>` });
+    if (ehAtual) {
+      const bi = a.meses.indexOf(Math.max(...a.meses)); const temMes = a.meses[bi] > 0;
+      const iMelhor = cards.length;
+      // slide do MELHOR MÊS, com o botão "Ver todos os meses" embaixo
+      cards.push({ bg: 'linear-gradient(160deg,#0a4d37,#06130d)', body: html`
+        <div class="wz-k wz-rv">Seu melhor mês em ${a.ano}</div>
+        <div class="wz-big wz-rv d1">${temMes ? C.MESES_LONGOS[bi] : '—'}</div>
+        <div class="wz-lbl wz-rv d2">${temMes ? C.brl(a.meses[bi]) + ' em contratos fechados' : 'sem contratos neste ano'}</div>
+        ${!verMeses ? html`<button class="wz-btn wz-rv d3" onClick=${(e) => { e.stopPropagation(); setVerMeses(true); setI(iMelhor + 1); }}>Ver todos os meses →</button>` : ''}` });
+      if (verMeses) a.meses.forEach((v, j) => {
+        cards.push({ bg: 'linear-gradient(170deg,#0a4d37,#06130d)', body: html`
+          <div class="wz-k wz-rv">${a.ano} · ${C.MESES_LONGOS[j]}</div>
+          <div class="wz-big wz-rv d1">${v ? C.brl(v) : 'R$ 0,00'}</div>
+          <div class="wz-lbl wz-rv d2">${v ? 'em contratos de venda fechados neste mês' : 'nenhum contrato fechado neste mês'}</div>` });
+      });
+    }
+  });
+  // 3) Total de todos os anos
   const iTotal = cards.length;
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 100%,#1f9e6b,#06130d)', body: html`
-    <div class="wz-k wz-rv">No total, somando tudo</div>
+    <div class="wz-k wz-rv">Somando todos os anos</div>
     <div class="wz-big wz-rv d1"><${Contador} valor=${total} ativo=${i === iTotal} /></div>
-    <div class="wz-lbl wz-rv d2">todos os contratos — passado e futuro</div>` });
+    <div class="wz-lbl wz-rv d2">em contratos de venda · ${nContr} contratos no total</div>
+    <div class="wz-anos wz-rv d3">${anosDesc.map((a) => html`<span>${a.ano}<b>${C.brl(a.total)}</b></span>`)}</div>` });
+  // 4) Encerramento
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 0%,#0c5a40,#06130d)', body: html`
     <img class="wz-logo wz-rv" src="/brand/sm-logo-260.png" alt="SM Agropecuária" />
-    <div class="wz-lbl wz-rv d1">Esse ano (${curYear}) <b>${C.brl(t26)}</b></div>
-    <div class="wz-big wz-rv d2" style="font-size:clamp(30px,9vw,48px)">${C.brl(total)}</div>
-    <div class="wz-lbl wz-rv d3">no total, de tudo</div>
-    <div class="wz-sub wz-rv d4">Feliz 2027! 🥂</div>` });
+    <div class="wz-big wz-rv d1">${C.brl(total)}</div>
+    <div class="wz-lbl wz-rv d2">em contratos de venda fechados, somando todos os anos</div>
+    <div class="wz-sub wz-rv d3">Feliz 2027! 🥂</div>` });
 
   const n = cards.length;
   const go = (d) => setI((x) => Math.max(0, Math.min(n - 1, x + d)));
   useEffect(() => { const h = (e) => { if (e.key === 'ArrowRight' || e.key === ' ') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'Escape') sair(); }; addEventListener('keydown', h); return () => removeEventListener('keydown', h); }, [n]);
 
   if (!anos.length) return html`<div class="empty" style="padding:40px">Ainda não há contratos lançados para montar a retrospectiva.</div>`;
-  return html`<div class="wz" onTouchStart=${(e) => { tx.current = e.touches[0].clientX; }} onTouchEnd=${(e) => { const d = e.changedTouches[0].clientX - tx.current; if (d < -45) go(1); else if (d > 45) go(-1); }}>
+  return html`<div class="wz"
+    onClick=${(e) => { if (skip.current) { skip.current = false; return; } if (e.target.closest('button,a')) return; go(e.clientX < innerWidth * 0.35 ? -1 : 1); }}
+    onTouchStart=${(e) => { tx.current = e.touches[0].clientX; }}
+    onTouchEnd=${(e) => { const d = e.changedTouches[0].clientX - tx.current; if (d < -45) { skip.current = true; go(1); } else if (d > 45) { skip.current = true; go(-1); } }}>
     <style>${RETRO_CSS}</style>
     <div class="wz-bars">${cards.map((_, j) => html`<i class=${j <= i ? 'on' : ''}><b></b></i>`)}</div>
-    <button class="wz-x" onClick=${sair} aria-label="Fechar">✕</button>
-    <div class="wz-tap l" onClick=${() => go(-1)}></div>
-    <div class="wz-tap r" onClick=${() => go(1)}></div>
+    <button class="wz-x" onClick=${(e) => { e.stopPropagation(); sair(); }} aria-label="Fechar">✕</button>
     <div class="wz-track" style=${'transform:translateX(' + (-i * 100) + '%)'}>
       ${cards.map((c, j) => html`<div class=${'wz-s' + (j === i ? ' on' : '')} style=${'background:' + c.bg}>${c.body}</div>`)}
     </div>
-    <div class="wz-ar"><button onClick=${() => go(-1)} disabled=${i === 0} aria-label="Anterior">‹</button><button onClick=${() => go(1)} disabled=${i === n - 1} aria-label="Próximo">›</button></div>
+    <div class="wz-ar"><button onClick=${(e) => { e.stopPropagation(); go(-1); }} disabled=${i === 0} aria-label="Anterior">‹</button><button onClick=${(e) => { e.stopPropagation(); go(1); }} disabled=${i === n - 1} aria-label="Próximo">›</button></div>
+    <div style="position:absolute;bottom:4px;right:9px;z-index:40;font-size:9px;opacity:.35;letter-spacing:.05em">v3</div>
   </div>`;
 }
 
