@@ -132,15 +132,17 @@ function RetrospectivaPage({ ctx }) {
     }
     return [...m.values()].sort((x, y) => x.ano.localeCompare(y.ano));
   }, [contratos]);
-  const total = anos.reduce((s, a) => s + a.total, 0);
-  const nParc = anos.reduce((s, a) => s + a.n, 0);
+  const curYear = (model.hoje || '').slice(0, 4) || String(new Date().getFullYear());
+  // Retrospectiva: só o ano atual e anos passados (sem anos futuros de parcelas já lançadas).
+  const anosView = anos.filter((a) => a.ano <= curYear);
+  const total = anosView.reduce((s, a) => s + a.total, 0);
+  const nParc = anosView.reduce((s, a) => s + a.n, 0);
   const [i, setI] = useState(0);
   const [verMeses, setVerMeses] = useState(null); // ano cujos meses estão abertos
   const tx = useRef(0); const skip = useRef(false);
   const sair = () => { location.hash = '#/'; };
 
-  const curYear = (model.hoje || '').slice(0, 4) || String(new Date().getFullYear());
-  const anosDesc = [...anos].sort((x, y) => y.ano.localeCompare(x.ano));
+  const anosDesc = [...anosView].sort((x, y) => y.ano.localeCompare(x.ano));
   const cards = [];
   // 1) Capa
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 0%,#0c5a40,#06130d)', body: html`
@@ -177,22 +179,22 @@ function RetrospectivaPage({ ctx }) {
   // 3) Total: todas as parcelas somadas
   const iTotal = cards.length;
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 100%,#1f9e6b,#06130d)', body: html`
-    <div class="wz-k wz-rv">Somando todas as parcelas</div>
+    <div class="wz-k wz-rv">Total até agora</div>
     <div class="wz-big wz-rv d1"><${Contador} valor=${total} ativo=${i === iTotal} /></div>
-    <div class="wz-lbl wz-rv d2">${nParc} parcelas, somando todos os anos</div>
+    <div class="wz-lbl wz-rv d2">este ano e os anteriores · ${nParc} parcelas</div>
     <div class="wz-anos wz-rv d3">${anosDesc.map((a) => html`<span>${a.ano}<b>${C.brl(a.total)}</b></span>`)}</div>` });
   // 4) Encerramento
   cards.push({ bg: 'radial-gradient(130% 130% at 50% 0%,#0c5a40,#06130d)', body: html`
     <img class="wz-logo wz-rv" src="/brand/sm-logo-260.png" alt="SM Agropecuária" />
     <div class="wz-big wz-rv d1">${C.brl(total)}</div>
-    <div class="wz-lbl wz-rv d2">somando todas as parcelas, de todos os anos</div>
+    <div class="wz-lbl wz-rv d2">total até agora, somando este ano e os anteriores</div>
     <div class="wz-sub wz-rv d3">Feliz 2027! 🥂</div>` });
 
   const n = cards.length;
   const go = (d) => setI((x) => Math.max(0, Math.min(n - 1, x + d)));
   useEffect(() => { const h = (e) => { if (e.key === 'ArrowRight' || e.key === ' ') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'Escape') sair(); }; addEventListener('keydown', h); return () => removeEventListener('keydown', h); }, [n]);
 
-  if (!anos.length) return html`<div class="empty" style="padding:40px">Ainda não há contratos lançados para montar a retrospectiva.</div>`;
+  if (!anosView.length) return html`<div class="empty" style="padding:40px">Ainda não há parcelas lançadas para montar a retrospectiva.</div>`;
   return html`<div class="wz"
     onClick=${(e) => { if (skip.current) { skip.current = false; return; } if (e.target.closest('button,a')) return; go(e.clientX < innerWidth * 0.35 ? -1 : 1); }}
     onTouchStart=${(e) => { tx.current = e.touches[0].clientX; }}
@@ -204,7 +206,7 @@ function RetrospectivaPage({ ctx }) {
       ${cards.map((c, j) => html`<div class=${'wz-s' + (j === i ? ' on' : '')} style=${'background:' + c.bg}>${c.body}</div>`)}
     </div>
     <div class="wz-ar"><button onClick=${(e) => { e.stopPropagation(); go(-1); }} disabled=${i === 0} aria-label="Anterior">‹</button><button onClick=${(e) => { e.stopPropagation(); go(1); }} disabled=${i === n - 1} aria-label="Próximo">›</button></div>
-    <div style="position:absolute;bottom:4px;right:9px;z-index:40;font-size:9px;opacity:.35;letter-spacing:.05em">v5</div>
+    <div style="position:absolute;bottom:4px;right:9px;z-index:40;font-size:9px;opacity:.35;letter-spacing:.05em">v6</div>
   </div>`;
 }
 
